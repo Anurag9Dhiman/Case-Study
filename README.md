@@ -72,13 +72,32 @@ deterministic tool call as it happens — including the ones that *block* the mo
 ### Tests
 
 ```bash
-.venv/bin/python tests/test_guardrails.py   # 15 scenario invariants, no API key needed
+.venv/bin/python tests/test_guardrails.py   # 19 scenario invariants, no API key needed
 .venv/bin/python tests/test_properties.py   # 50,000 hostile tool calls, no API key needed
 .venv/bin/python scripts/demand_report.py   # unmet-demand / replenishment report
 .venv/bin/python tests/run_scenarios.py     # 19 end-to-end scenarios, needs an API key
 MARICO_PROVIDER=anthropic .venv/bin/python tests/run_scenarios.py   # same suite, other vendor
 .venv/bin/python scripts/economics.py       # unit economics + 5-lakh capacity model
 ```
+
+---
+
+## Required capabilities
+
+All twelve capabilities the brief asks for are mapped to the code that
+implements them and the test that proves it in
+[docs/CAPABILITIES.md](docs/CAPABILITIES.md). Writing that matrix found two
+gaps that the example tests could not see:
+
+- **No tool answered a pricing or pack-size question.** Since absolute rule 1
+  forbids stating a commercial fact from memory, *"rate kya hai?"* would have
+  drawn a refusal or an invented number. `get_product_info` now returns pack
+  size, MOQ, the retailer's rate, MRP and their margin.
+- **A confirmed order could be silently lost.** `post_order` was one unguarded
+  file write; if it failed, the retailer had already been told the order was
+  placed and the record vanished. Delivery is now idempotent, retried, and
+  queued to an outbox on failure — losing a confirmed order is worse than
+  refusing it, because nobody finds out until the retailer complains.
 
 ---
 

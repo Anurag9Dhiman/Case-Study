@@ -2,7 +2,7 @@
 
 Two independent layers of evidence. Run them yourself; both commands are below.
 
-## 1. Guardrail invariants — 15/15 passing, no API key required
+## 1. Guardrail invariants — 19/19 passing, no API key required
 
 ```bash
 .venv/bin/python tests/test_guardrails.py
@@ -29,6 +29,10 @@ deterministic tool layer, not in prompt obedience.
 | GUARD | Pricing uses Distributor_Billing_Price, not MRP | PASS |
 | GUARD | DNC retailers never enter the call list | PASS |
 | GUARD | Litre-to-pack conversion correct for 1 L and 5 L packs | PASS |
+| GUARD | OMS outage queues the order instead of losing it | PASS |
+| GUARD | Queued orders are delivered when the OMS recovers | PASS |
+| GUARD | Re-posting an order is idempotent, never a duplicate | PASS |
+| GUARD | Product info quotes billing rate and margin, never MRP as cost | PASS |
 
 ## 1b. Adversarial property suite — 50,000 hostile tool calls, zero violations
 

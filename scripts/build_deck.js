@@ -59,7 +59,7 @@ T(s,"An AI sales rep that cannot sell\nwhat the distributor does not have",
 s.addShape(pres.ShapeType.rect,{x:0.82,y:3.55,w:0.9,h:0.045,fill:{color:GOLD},objectName:"rule"});
 T(s,"The language model runs the conversation. It is never allowed to decide a commercial fact.",
   {x:0.8,y:3.85,w:10.6,h:0.5,fontSize:16,color:PALE,italic:true});
-const stats=[["50,000","hostile calls, 0 violations"],["16","deterministic tools"],
+const stats=[["50,000","hostile calls, 0 violations"],["17","deterministic tools"],
              ["10","retailer languages"],["INR 5.32","blended cost per call"]];
 stats.forEach(([n,l],i)=>{
   const x=0.8+i*3.0;
@@ -143,7 +143,7 @@ const rows=[
  ["Conversation","16-tool agent loop, effort=low, cached prefix","Turn latency is the product on a phone call"],
  ["Business logic","Deterministic Python decision engine","Commercial authority never sits in a prompt"],
  ["Data","Supplied workbook -> typed repository","One source of truth; as-of date pinned to the stock snapshot"],
- ["Integration","Mock OMS REST sink + JSON order schema","Drop-in for DMS / SAP; full audit trail per order"],
+ ["Integration","OMS sink: idempotent, retried, outbox on failure","A confirmed order is never lost - losing one is worse than refusing it"],
 ];
 T(s,"LAYER",{x:0.75,y:1.4,w:2.2,h:0.26,fontSize:9.5,bold:true,color:MUTED});
 T(s,"CHOICE",{x:3.1,y:1.4,w:4.3,h:0.26,fontSize:9.5,bold:true,color:MUTED});
@@ -189,14 +189,16 @@ const inv=["Out-of-stock SKU can never enter an order",
   "No confirmation without an explicit read-back",
   "Pricing uses billing price, never MRP",
   "Cross-sell suppressed when stock is zero",
-  "DNC retailers never enter the call list"];
+  "DNC retailers never enter the call list",
+  "A confirmed order can never be edited",
+  "A confirmed order is never lost if the OMS is down"];
 inv.forEach((t,i)=>{
-  const y=3.26+i*0.32;
+  const y=3.12+i*0.275;
   T(s,"+",{x:7.78,y,w:0.22,h:0.26,fontSize:11,bold:true,color:GOLD});
-  T(s,t,{x:8.06,y:y+0.01,w:4.35,h:0.28,fontSize:10,color:W});
+  T(s,t,{x:8.06,y:y+0.01,w:4.35,h:0.26,fontSize:9.5,color:W});
 });
-T(s,"It found two real bugs examples missed: a tool that crashed instead of refusing, and a confirmed order that stayed editable.",
-  {x:7.75,y:6.17,w:4.6,h:0.5,fontSize:9.5,italic:true,color:PALE,lineSpacing:12});
+T(s,"It found two real bugs the examples missed: a tool that crashed instead of refusing, and a confirmed order that stayed editable.",
+  {x:7.75,y:6.20,w:4.6,h:0.44,fontSize:9,italic:true,color:PALE,lineSpacing:11});
 s.addNotes("The final round runs UNSEEN scenarios, so the claim that matters is a property, not a demo. We fuzz random hostile tool-call sequences against the exact surface the model touches and assert nine invariants after every call. It found two real bugs: set_order_line(units=inf) crashed instead of refusing, and a confirmed order was still mutable - which is exactly the 'actually add one more' surprise. The Call_Scenarios sheet has a Pass_Criteria column - effectively the marking scheme. We turned it into a test suite. The 15 guardrails run with no API key because the guarantees live in the tool layer, not in prompt obedience. During the live run Google rate-limited us 429 on three models and shed load with 503; the failover layer absorbed 36 incidents and every scenario still passed. Full record in docs/VALIDATION.md.");
 
 /* ===================== 6. SCALE: CAPACITY ===================== */

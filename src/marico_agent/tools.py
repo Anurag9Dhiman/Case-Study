@@ -54,6 +54,17 @@ TOOLS = [
         },
     },
     {
+        "name": "get_product_info",
+        "description": (
+            "Authoritative commercial facts for ONE SKU: pack size, selling unit, the "
+            "retailer's buying rate, consumer MRP, the retailer's margin, minimum order "
+            "quantity and live availability. MUST be called before quoting any price, "
+            "pack size, margin or rate. Never state these from memory."
+        ),
+        "input_schema": {"type": "object", "properties": {"sku_id": {"type": "string"}},
+                         "required": ["sku_id"]},
+    },
+    {
         "name": "check_stock",
         "description": "Check live distributor stock for a SKU before offering or promising it.",
         "input_schema": {"type": "object", "properties": {"sku_id": {"type": "string"}},
@@ -226,6 +237,51 @@ class ToolBox:
 
     def _t_resolve_quantity(self, spoken_text: str, sku_id: str) -> dict:
         return BL.resolve_quantity(self.repo, spoken_text, sku_id, self.state.retailer_id)
+
+    def _t_get_product_info(self, sku_id: str) -> dict:
+        """Every commercial fact about a SKU, from the book - never from memory.
+
+        Capability 6 of the brief is handling product, pricing and pack-size
+        questions. Without this tool the model can only refuse (because the
+        system prompt forbids stating a price from memory) or invent one.
+
+        Note which price is which: the retailer BUYS at
+        Distributor_Billing_Price_INR. MRP is what the consumer pays, and the
+        gap is the retailer's margin - the single most persuasive thing a
+        real telecaller says. In this catalogue the percentage is a flat 20%
+        on all 20 SKUs, so only the absolute rupee margin differs (INR 4 on a
+        sachet to INR 205 on Saffola Gold 5 litre).
+        """
+        p = self.repo.product(sku_id)
+        if p is None:
+            return {"ok": False, "error": "unknown_sku", "sku_id": sku_id,
+                    "message": "No such SKU. Use resolve_product first."}
+        rate = float(p["Distributor_Billing_Price_INR"])
+        mrp = float(p["MRP_INR"])
+        margin = round(mrp - rate, 2)
+        st = self.repo.stock(self.state.distributor_id, sku_id)
+        return {
+            "ok": True,
+            "sku_id": sku_id,
+            "label": self.repo.product_label(sku_id),
+            "brand": str(p["Brand"]),
+            "category": str(p["Category"]),
+            "pack_size": str(p["Pack_Size"]),
+            "selling_unit": str(p["Selling_Unit"]),
+            "min_order_units": int(p["MOQ_Units"]),
+            "retailer_rate_inr": rate,
+            "consumer_mrp_inr": mrp,
+            "retailer_margin_inr_per_unit": margin,
+            "retailer_margin_pct": round(margin / mrp * 100, 1) if mrp else None,
+            "available_units": st["available_units"],
+            "can_sell": st["available_units"] > 0,
+            "guidance": (
+                f"Quote {rate:.0f} rupees as the retailer's own rate for one "
+                f"{p['Selling_Unit']}. MRP {mrp:.0f} is the consumer price - quote it "
+                f"only to explain the {margin:.0f} rupees per unit the retailer keeps. "
+                f"Never quote MRP as what they pay."
+            ),
+        }
 
     def _t_check_stock(self, sku_id: str) -> dict:
         st = self.repo.stock(self.state.distributor_id, sku_id)

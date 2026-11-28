@@ -129,6 +129,56 @@ check("GUARD", "Litre-to-pack conversion correct for 1L and 5L packs",
       q["units"] == 10 and q5["units"] == 2, f"1L->{q['units']}, 5L->{q5['units']}")
 
 
+# -- A confirmed order is never lost when the OMS is down ------------------
+# The retailer has already been told the order is placed; that sentence
+# cannot be taken back. Losing the record is worse than refusing the order,
+# because nobody finds out until the retailer complains.
+import os                                                    # noqa: E402
+from marico_agent.oms import drain_outbox                     # noqa: E402
+
+
+def _confirmed_toolbox():
+    st = OrderState(repo=REPO, retailer_id="R003")
+    tb = ToolBox(REPO, st)
+    tb.dispatch("set_order_line", {"sku_id": "P002", "units": 4})
+    tb.dispatch("summarise_order_for_readback", {})
+    return tb
+
+
+os.environ["MARICO_OMS_FAIL"] = "1"
+_out = _confirmed_toolbox().dispatch("confirm_order", {})["oms"]
+os.environ.pop("MARICO_OMS_FAIL", None)
+check("GUARD", "OMS outage queues the order instead of losing it",
+      _out.get("queued") is True and _out.get("ok") is False,
+      f"queued_to={bool(_out.get('queued_to'))}")
+
+_drain = drain_outbox()
+check("GUARD", "Queued orders are delivered when the OMS recovers",
+      _drain["still_failing"] == 0 and _drain["delivered"] >= 1,
+      f"delivered={_drain['delivered']}")
+
+_tb = _confirmed_toolbox()
+_first = _tb.dispatch("confirm_order", {})["oms"]
+from marico_agent.oms import post_order                       # noqa: E402
+_again = post_order(_tb.state.to_order_record())
+check("GUARD", "Re-posting an order is idempotent, never a duplicate",
+      _again["ok"] and _again.get("duplicate") is True
+      and _again["oms_reference"] == _first["oms_reference"],
+      f"ref={_again['oms_reference']}")
+
+# -- Pricing questions are answerable from a tool, not from memory ---------
+_pi = ToolBox(REPO, OrderState(repo=REPO, retailer_id="R003")).dispatch(
+    "get_product_info", {"sku_id": "P007"})
+_p007 = REPO.product("P007")
+check("GUARD", "Product info quotes billing rate and margin, never MRP as cost",
+      _pi["retailer_rate_inr"] == float(_p007["Distributor_Billing_Price_INR"])
+      and _pi["consumer_mrp_inr"] == float(_p007["MRP_INR"])
+      and _pi["retailer_margin_inr_per_unit"] == float(
+          _p007["MRP_INR"] - _p007["Distributor_Billing_Price_INR"]),
+      f"rate={_pi['retailer_rate_inr']} mrp={_pi['consumer_mrp_inr']} "
+      f"margin={_pi['retailer_margin_inr_per_unit']}")
+
+
 # --------------------------------------------------------------------------
 if __name__ == "__main__":
     width = max(len(n) for _, n, _, _ in RESULTS) + 2
