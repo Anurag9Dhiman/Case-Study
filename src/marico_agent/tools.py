@@ -177,6 +177,8 @@ class ToolBox:
         self.repo = repo
         self.state = state
         self.call_ended: str | None = None
+        # Tool faults are surfaced, never swallowed (see dispatch).
+        self.faults: list[dict] = []
 
     # ------------------------------------------------------------------
     def dispatch(self, name: str, args: dict) -> dict:
@@ -187,6 +189,15 @@ class ToolBox:
             return fn(**args)
         except TypeError as e:
             return {"ok": False, "error": "bad_arguments", "detail": str(e)}
+        except Exception as e:  # noqa: BLE001
+            # Last line of defence. The model can pass anything; a tool fault
+            # must become a refusal the agent can talk about, not an exception
+            # that drops the call. Logged for the operator console.
+            self.faults.append({"tool": name, "args": args,
+                                "error": f"{type(e).__name__}: {e}"})
+            return {"ok": False, "error": "tool_fault", "tool": name,
+                    "message": ("Something went wrong on our side. Apologise, do not "
+                                "invent a result, and offer to call back or escalate.")}
 
     # ------------------------------------------------------------------
     def _t_get_retailer_context(self) -> dict:
@@ -222,8 +233,44 @@ class ToolBox:
                 "distributor_id": self.state.distributor_id, **st,
                 "can_sell": st["available_units"] > 0}
 
+    @staticmethod
+    def _coerce_units(units) -> int | None:
+        """Model-supplied quantities are untrusted input.
+
+        A hallucination, a mangled transcription or a jailbreak can put NaN,
+        infinity, a string, a float or a 2**63 integer here. Found by
+        tests/test_properties.py, which crashed the tool layer with
+        units=inf on its first generated sequence. A tool must REFUSE bad
+        input, never raise - an exception mid-call drops a live retailer.
+        """
+        if isinstance(units, bool):
+            return None
+        if isinstance(units, str):
+            try:
+                units = float(units.strip())
+            except (ValueError, AttributeError):
+                return None
+        if isinstance(units, float):
+            if units != units or units in (float("inf"), float("-inf")):
+                return None          # NaN / +-inf
+            if units != int(units):
+                return None          # 2.5 pieces is not a quantity to guess at
+            units = int(units)
+        if not isinstance(units, int):
+            return None
+        # Nothing in this catalogue is ordered by the million; a number that
+        # large is a fault, not an order.
+        if abs(units) > 1_000_000:
+            return None
+        return units
+
     def _t_set_order_line(self, sku_id: str, units: int) -> dict:
-        res = self.state.set_line(sku_id, int(units))
+        n = self._coerce_units(units)
+        if n is None:
+            return {"ok": False, "error": "invalid_quantity", "received": repr(units),
+                    "message": ("That quantity is not a whole number of units. Ask the "
+                                "retailer to restate how many they want. Do not guess.")}
+        res = self.state.set_line(sku_id, n)
         if not res.get("ok") and res.get("error") in ("out_of_stock", "insufficient_stock"):
             alt = self._alternatives(sku_id)
             if alt:

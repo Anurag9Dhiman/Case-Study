@@ -72,7 +72,9 @@ deterministic tool call as it happens — including the ones that *block* the mo
 ### Tests
 
 ```bash
-.venv/bin/python tests/test_guardrails.py   # 15 invariants, no API key needed
+.venv/bin/python tests/test_guardrails.py   # 15 scenario invariants, no API key needed
+.venv/bin/python tests/test_properties.py   # 50,000 hostile tool calls, no API key needed
+.venv/bin/python scripts/demand_report.py   # unmet-demand / replenishment report
 .venv/bin/python tests/run_scenarios.py     # 19 end-to-end scenarios, needs an API key
 MARICO_PROVIDER=anthropic .venv/bin/python tests/run_scenarios.py   # same suite, other vendor
 .venv/bin/python scripts/economics.py       # unit economics + 5-lakh capacity model
@@ -128,6 +130,100 @@ Full record: [docs/VALIDATION.md](docs/VALIDATION.md).
 > **Free-tier note.** A free Gemini key allows 20 requests per day *per model*;
 > one live call costs 10–20. Enable billing before any demo — this is the ~₹2,000
 > subscription the brief reimburses.
+
+---
+
+## Proving it cannot break, rather than showing that it works
+
+The final evaluation runs **unseen** scenarios. Nineteen passing examples say
+nothing about the twentieth, so the stronger claim is a property, not a demo.
+
+A language model can emit any tool call, in any order, with any arguments — a
+jailbreak, a hallucination, a mangled transcription and a genuinely novel
+retailer all reduce to the same thing. So
+[tests/test_properties.py](tests/test_properties.py) generates random hostile
+tool-call sequences directly against `ToolBox.dispatch`, the exact surface the
+model touches, and asserts nine invariants after **every single call**.
+
+```bash
+.venv/bin/python tests/test_properties.py              # 50,000 hostile calls, ~2s
+.venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak
+.venv/bin/python tests/test_properties.py --seed 12345         # reproduce a failure
+```
+
+| | Invariant |
+|---|---|
+| I1 | Every order line references a real SKU |
+| I2 | Quantities are always positive integers |
+| I3 | An order can **never** exceed distributor stock |
+| I4 | An out-of-stock SKU can **never** enter an order |
+| I5 | Pricing is always `Distributor_Billing_Price`, never MRP |
+| I6 | Order status is always a legal state |
+| I7 | Order value always equals the sum of its lines |
+| I8 | A confirmed order is complete **and** was read back since its last edit |
+| I9 | Do-not-call retailers never enter the call list |
+
+**It found two real bugs that the example tests missed**, both of which would
+have surfaced live:
+
+1. **A tool crashed instead of refusing.** `set_order_line` with `units=inf`
+   raised `OverflowError` on the fuzzer's *first* generated sequence. An
+   exception mid-call drops a live retailer. Tool arguments are now treated as
+   untrusted input, and `dispatch` degrades any tool fault into a refusal the
+   agent can talk about.
+2. **A confirmed order was still mutable.** `_touch()` only downgraded
+   `awaiting_confirmation → draft`, so a `set_order_line` *after* confirmation
+   edited a submitted order while the status still read `confirmed` — the
+   distributor ships one thing, the retailer agreed to another. A confirmed
+   order is now immutable; an amendment is a new order. This is precisely the
+   *"actually, add one more thing"* surprise scenario.
+
+A third bug fell out of the demand work below: `sanity_check_quantity` waved
+through **any** quantity for a SKU the retailer had never bought, because it
+had no personal average to compare against. It now falls back to the
+catalogue-wide 99th percentile (34 units — nothing in the entire book exceeds
+45), so a mis-heard "fifty" for "fifteen" is caught on first orders too.
+
+---
+
+## The half nobody is asked for: demand the network cannot fill
+
+Capturing orders is the visible job. The by-product is that **every refusal is
+measured**. When a human telecaller hits a stock-out they say "sorry, not
+available" and the information dies on the call. This agent refuses in a
+structured way, every time — which makes the stock-out itself a demand signal.
+
+```bash
+.venv/bin/python scripts/demand_report.py        # national picture
+.venv/bin/python scripts/demand_report.py D005   # one distributor's reorder list
+```
+
+Computed from the supplied workbook, pricing demand at the price Marico
+actually realises:
+
+| | |
+|---|---|
+| Distributor-SKU lines below one month of cover | **125** |
+| Hard stock-outs (zero units) | 16 |
+| Retailer-SKU relationships affected | 651 |
+| **Revenue at risk, per month** | **₹7,68,912** |
+| of which hard stock-outs | ₹2,01,136 |
+
+D005 alone cannot supply ₹76,260/month of Saffola Gold 5 L. It also holds zero
+P006 and P007 — the exact SKUs the workbook's own `Cross_Sell_Opportunity`
+column tells the agent to pitch at R042 and R046.
+
+Two deliberate pieces of discipline:
+
+- **Implausible quantities are quarantined** before they reach the forecast.
+  One mis-heard "fifty" must never move a supply plan, so the ledger counts
+  only quantities that pass the sanity check and caps the rest at the
+  retailer's own credible ceiling.
+- **This is a 100-retailer sample and is not multiplied up to 5 lakh.**
+  Stock-outs are specific to a distributor's replenishment cycle and this book
+  is a snapshot. The defensible claim is the mechanism: at 5 lakh retailers the
+  same agent measures the real number continuously, per distributor, per SKU,
+  per day — which no human telecalling floor can produce.
 
 ---
 

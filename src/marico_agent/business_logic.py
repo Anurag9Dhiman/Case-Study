@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from functools import lru_cache
+
 from .config import DATA_AS_OF, MAX_STOCK_SHARE, QTY_SANITY_MULTIPLE
 from .data_layer import Repo
 
@@ -401,19 +403,54 @@ def resolve_quantity(repo: Repo, text: str, sku_id: str,
             "interpretation": note or f"{int(units)} {unit}(s)"}
 
 
+@lru_cache(maxsize=1)
+def _catalogue_qty_ceiling() -> float:
+    """A credible upper bound on ONE order line, learned from the book itself.
+
+    Needed because a retailer ordering a SKU for the first time has no
+    personal average to check against - and that is exactly the case where a
+    mis-heard "fifty" for "fifteen" would otherwise sail straight through.
+    The 99th percentile of every order quantity in Purchase_History is the
+    most defensible bound available: it is observed, not assumed.
+    """
+    import numpy as np
+
+    from .data_layer import load_repo
+    repo = load_repo()
+    q = repo.history["Last_Order_Quantity_Units"].astype(float)
+    a = repo.history["Average_Monthly_Quantity_Units"].astype(float)
+    return float(max(np.percentile(q, 99), np.percentile(a, 99)))
+
+
 def sanity_check_quantity(repo: Repo, retailer_id: str, sku_id: str, units: int) -> dict:
     """Flag implausibly large orders for re-confirmation (ASR mishears '50' for '15')."""
     h = repo.history_for(retailer_id)
     row = h[h.SKU_ID == sku_id]
+
     if row.empty:
-        return {"plausible": True}
+        # No history for this retailer+SKU: fall back to the catalogue-wide
+        # ceiling rather than waving the quantity through unchecked.
+        ceiling = _catalogue_qty_ceiling() * QTY_SANITY_MULTIPLE
+        if units > ceiling:
+            return {
+                "plausible": False, "avg_monthly_units": _catalogue_qty_ceiling(),
+                "basis": "catalogue_p99",
+                "message": (
+                    f"{units} units is far beyond anything in this catalogue's order "
+                    f"history (99th percentile is {_catalogue_qty_ceiling():.0f} units), "
+                    f"and this outlet has never bought this SKU. Read the number back "
+                    f"digit by digit and confirm before accepting."
+                ),
+            }
+        return {"plausible": True, "basis": "no_history"}
+
     avg = float(row.iloc[0].Average_Monthly_Quantity_Units or 0)
     if avg and units > avg * QTY_SANITY_MULTIPLE:
         return {
-            "plausible": False, "avg_monthly_units": avg,
+            "plausible": False, "avg_monthly_units": avg, "basis": "retailer_average",
             "message": (
                 f"{units} units is {units / avg:.0f}x this outlet's monthly average of "
                 f"{avg:.0f}. Read the number back and confirm before accepting."
             ),
         }
-    return {"plausible": True}
+    return {"plausible": True, "basis": "retailer_average"}

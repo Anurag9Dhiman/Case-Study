@@ -59,7 +59,7 @@ T(s,"An AI sales rep that cannot sell\nwhat the distributor does not have",
 s.addShape(pres.ShapeType.rect,{x:0.82,y:3.55,w:0.9,h:0.045,fill:{color:GOLD},objectName:"rule"});
 T(s,"The language model runs the conversation. It is never allowed to decide a commercial fact.",
   {x:0.8,y:3.85,w:10.6,h:0.5,fontSize:16,color:PALE,italic:true});
-const stats=[["15/15","guardrail tests passing"],["16","deterministic tools"],
+const stats=[["50,000","hostile calls, 0 violations"],["16","deterministic tools"],
              ["10","retailer languages"],["INR 5.32","blended cost per call"]];
 stats.forEach(([n,l],i)=>{
   const x=0.8+i*3.0;
@@ -157,7 +157,7 @@ rows.forEach(([a,b,c],i)=>{
 });
 T(s,"Licensed platforms: Google Gemini API and Anthropic Claude API.  Every layer is swappable without touching the business logic.",
   {x:0.6,y:6.52,w:12.1,h:0.3,fontSize:10,italic:true,color:MID});
-s.addNotes("Emphasise swappability: the speech layer is behind one interface, so Sarvam replaces the browser API without touching logic.");
+s.addNotes("Run scripts/demand_report.py live if they ask - it prints the per-distributor reorder list. Be explicit that we do NOT extrapolate the 7.7 lakh to 5 lakh retailers; the claim is the mechanism, not the multiple. Emphasise swappability: the speech layer is behind one interface, so Sarvam replaces the browser API without touching logic.");
 
 /* ===================== 5. LOGIC + RELIABILITY ===================== */
 s = pres.addSlide({ masterName:"LIGHT", sectionTitle:"Solution" });
@@ -178,9 +178,9 @@ dec.forEach(([h,b],i)=>{
   T(s,b,{x:1.3,y:y+0.3,w:5.4,h:0.56,fontSize:10.5,color:INK,lineSpacing:13.5});
 });
 card(s,{x:7.4,y:1.4,w:5.3,h:5.3,fill:GREEN});
-T(s,"15 / 15",{x:7.75,y:1.7,w:4.6,h:0.95,fontSize:54,bold:true,color:GOLD});
-T(s,"commercial invariants passing, with no API key - these run in CI",
-  {x:7.75,y:2.62,w:4.6,h:0.5,fontSize:11.5,color:PALE,lineSpacing:14});
+T(s,"50,000",{x:7.75,y:1.66,w:4.6,h:0.9,fontSize:50,bold:true,color:GOLD});
+T(s,"hostile tool calls fuzzed against the authority layer. Zero invariant violations. No API key, two seconds.",
+  {x:7.75,y:2.54,w:4.6,h:0.62,fontSize:11,color:PALE,lineSpacing:13});
 const inv=["Out-of-stock SKU can never enter an order",
   "Order can never exceed available stock",
   "Box vs piece clarified, never guessed",
@@ -191,13 +191,13 @@ const inv=["Out-of-stock SKU can never enter an order",
   "Cross-sell suppressed when stock is zero",
   "DNC retailers never enter the call list"];
 inv.forEach((t,i)=>{
-  const y=3.22+i*0.34;
-  T(s,"+",{x:7.78,y,w:0.22,h:0.28,fontSize:12,bold:true,color:GOLD});
-  T(s,t,{x:8.06,y:y+0.012,w:4.35,h:0.3,fontSize:10.5,color:W});
+  const y=3.26+i*0.32;
+  T(s,"+",{x:7.78,y,w:0.22,h:0.26,fontSize:11,bold:true,color:GOLD});
+  T(s,t,{x:8.06,y:y+0.01,w:4.35,h:0.28,fontSize:10,color:W});
 });
-T(s,"Plus 19 scripted end-to-end scenarios against the live model; 4 verified this run, 36 vendor failures absorbed.",
-  {x:7.75,y:6.21,w:4.6,h:0.44,fontSize:9.5,italic:true,color:PALE,lineSpacing:12});
-s.addNotes("The Call_Scenarios sheet has a Pass_Criteria column - effectively the marking scheme. We turned it into a test suite. The 15 guardrails run with no API key because the guarantees live in the tool layer, not in prompt obedience. During the live run Google rate-limited us 429 on three models and shed load with 503; the failover layer absorbed 36 incidents and every scenario still passed. Full record in docs/VALIDATION.md.");
+T(s,"It found two real bugs examples missed: a tool that crashed instead of refusing, and a confirmed order that stayed editable.",
+  {x:7.75,y:6.17,w:4.6,h:0.5,fontSize:9.5,italic:true,color:PALE,lineSpacing:12});
+s.addNotes("The final round runs UNSEEN scenarios, so the claim that matters is a property, not a demo. We fuzz random hostile tool-call sequences against the exact surface the model touches and assert nine invariants after every call. It found two real bugs: set_order_line(units=inf) crashed instead of refusing, and a confirmed order was still mutable - which is exactly the 'actually add one more' surprise. The Call_Scenarios sheet has a Pass_Criteria column - effectively the marking scheme. We turned it into a test suite. The 15 guardrails run with no API key because the guarantees live in the tool layer, not in prompt obedience. During the live run Google rate-limited us 429 on three models and shed load with 503; the failover layer absorbed 36 incidents and every scenario still passed. Full record in docs/VALIDATION.md.");
 
 /* ===================== 6. SCALE: CAPACITY ===================== */
 s = pres.addSlide({ masterName:"DARK", sectionTitle:"Scalability" });
@@ -293,8 +293,8 @@ T(s,"INR 80 cr",{x:7.2,y:2.5,w:2.6,h:0.6,fontSize:30,bold:true,color:GOLD});
 T(s,"a year to run",{x:7.2,y:3.08,w:2.6,h:0.3,fontSize:11,color:MUTED});
 T(s,"INR 273 cr",{x:9.95,y:2.5,w:2.6,h:0.6,fontSize:30,bold:true,color:MUTED});
 T(s,"9,100 telecallers",{x:9.95,y:3.08,w:2.6,h:0.3,fontSize:11,color:MUTED});
-T(s,"Beyond cost: every call is consistent, every objection is logged, and every out-of-stock request becomes a demand signal the distributor can act on.",
-  {x:7.2,y:3.55,w:5.2,h:0.8,fontSize:10.5,color:PALE,lineSpacing:14});
+T(s,"And the half nobody asks for: every refusal is measured. In the supplied 100-retailer book alone, INR 7.7 lakh a month of demand the network cannot fill - 16 hard stock-outs, 651 retailer-SKU lines. A human floor cannot produce this number.",
+  {x:7.2,y:3.5,w:5.2,h:0.92,fontSize:10,color:PALE,lineSpacing:13});
 T(s,"From prototype to production",{x:0.6,y:4.78,w:8,h:0.35,fontSize:17,bold:true,color:W});
 const road=[["Live ATP + soft reservation","Replace the snapshot; hold stock through read-back"],
             ["Telephony + consent","Cloud telephony, DNC registry sync, call recording and retention"],

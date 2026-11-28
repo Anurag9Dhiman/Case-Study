@@ -126,6 +126,8 @@ class CallSession:
                 "escalations": self.state.escalations, "insights": self.state.insights,
                 "dnc_requested": self.state.dnc_requested,
             },
+            # Every refusal is a measurement, not just a dead end.
+            "unmet_demand": self.state.lost_demand.summary(),
             "call_ended": self.tools.call_ended,
             "order_id": self.state.order_id,
             "usage": self.usage,

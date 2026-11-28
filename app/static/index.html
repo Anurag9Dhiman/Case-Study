@@ -249,6 +249,15 @@ function render(s){
   e.escalations.forEach(c=>items.push(`Escalated (${c.category}): ${c.reason}`));
   e.insights.forEach(c=>items.push(`Market insight: ${c.insight}`));
   if(e.dnc_requested) items.push('Do-not-call requested — flag set');
+  // Demand the distributor could not supply. This is the by-product that
+  // makes the agent a sensing instrument and not just an order taker.
+  const u = s.unmet_demand;
+  if (u && u.events) {
+    u.detail.forEach(d => items.push(
+      `Unmet demand: ${d.product} - asked ${d.requested_units}, had ${d.available_units}` +
+      (d.plausible ? ` (\u20b9${d.lost_value_inr.toLocaleString('en-IN')} at risk)`
+                   : ' (quantity implausible - quarantined from the forecast)')));
+  }
   // Vendor degradation is shown, not hidden: an operations team has to see
   // the failures it is living through.
   const L = s.llm || {};

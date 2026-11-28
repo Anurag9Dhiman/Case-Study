@@ -13,6 +13,7 @@ from typing import Literal
 
 from .business_logic import sanity_check_quantity
 from .data_layer import Repo
+from .demand_signal import LostDemandLedger
 
 Status = Literal["draft", "awaiting_confirmation", "confirmed", "cancelled"]
 
@@ -52,6 +53,9 @@ class OrderState:
     insights: list[dict] = field(default_factory=list)
     dnc_requested: bool = False
     order_id: str | None = None
+    # Demand the distributor could not supply. A refusal is not just a dead
+    # end on the call - it is the only place this signal is ever captured.
+    lost_demand: LostDemandLedger = field(default_factory=LostDemandLedger)
 
     def _log(self, kind: str, **kw):
         self.events.append({"ts": datetime.now(timezone.utc).isoformat(), "event": kind, **kw})
@@ -73,20 +77,63 @@ class OrderState:
         return round(sum(l.line_value_inr for l in self.lines.values()), 2)
 
     # -- core mutation ------------------------------------------------------
+    # A confirmed order is a committed document. It has been handed to the
+    # distributor OMS and the retailer has given an explicit yes to exactly
+    # those lines. Editing it afterwards would silently desynchronise the
+    # record we submitted from the record we hold - the retailer agreed to
+    # one order and the distributor ships another.
+    #
+    # Found by tests/test_properties.py: _touch() only downgraded
+    # awaiting_confirmation -> draft, so a post-confirmation set_line
+    # mutated a confirmed order and left the status reading "confirmed".
+    # An amendment is a NEW order, not an edit to a closed one.
+    def _reject_if_closed(self, action: str) -> dict | None:
+        if self.status == "confirmed":
+            return {
+                "ok": False, "error": "order_already_confirmed",
+                "order_id": self.order_id,
+                "message": (
+                    f"Order {self.order_id} is already confirmed and submitted; it "
+                    f"cannot be {action}. Tell the retailer the first order stands, "
+                    f"and that anything further goes as a separate order."
+                ),
+            }
+        if self.status == "cancelled":
+            return {
+                "ok": False, "error": "order_cancelled",
+                "message": ("This call's order was cancelled. Do not reopen it; "
+                            "start a fresh order only if the retailer asks."),
+            }
+        return None
+
     def set_line(self, sku_id: str, units: int) -> dict:
         """Add or REPLACE a line. Replace semantics make CS04/CS17 correct by design."""
+        closed = self._reject_if_closed("added to")
+        if closed:
+            return closed
         p = self.repo.product(sku_id)
         if p is None:
             return {"ok": False, "error": "unknown_sku", "sku_id": sku_id}
 
         stock = self.repo.stock(self.distributor_id, sku_id)
         avail = stock["available_units"]
+        # Verdict computed up front: the lost-demand ledger needs it even on
+        # the refusal paths, so a mis-heard number cannot pollute the forecast.
+        qsanity = sanity_check_quantity(self.repo, self.retailer_id, sku_id, units)
+        _ceiling = qsanity.get("avg_monthly_units")
 
         if units <= 0:
             return self.remove_line(sku_id)
 
         if avail <= 0:
             self._log("rejected_out_of_stock", sku_id=sku_id, requested=units)
+            self.lost_demand.record(
+                retailer_id=self.retailer_id, distributor_id=self.distributor_id,
+                sku_id=sku_id, label=self.repo.product_label(sku_id),
+                requested_units=units, available_units=0,
+                unit_price_inr=float(p["Distributor_Billing_Price_INR"]),
+                reason="out_of_stock", plausible=qsanity["plausible"],
+                credible_ceiling=_ceiling)
             return {
                 "ok": False, "error": "out_of_stock", "sku_id": sku_id,
                 "label": self.repo.product_label(sku_id), "available_units": 0,
@@ -99,6 +146,13 @@ class OrderState:
 
         if units > avail:
             self._log("capped_by_stock", sku_id=sku_id, requested=units, available=avail)
+            self.lost_demand.record(
+                retailer_id=self.retailer_id, distributor_id=self.distributor_id,
+                sku_id=sku_id, label=self.repo.product_label(sku_id),
+                requested_units=units, available_units=avail,
+                unit_price_inr=float(p["Distributor_Billing_Price_INR"]),
+                reason="insufficient_stock", plausible=qsanity["plausible"],
+                credible_ceiling=_ceiling)
             return {
                 "ok": False, "error": "insufficient_stock", "sku_id": sku_id,
                 "label": self.repo.product_label(sku_id),
@@ -111,7 +165,7 @@ class OrderState:
                 ),
             }
 
-        sanity = sanity_check_quantity(self.repo, self.retailer_id, sku_id, units)
+        sanity = qsanity
         prev = self.lines.get(sku_id)
         self.lines[sku_id] = Line(
             sku_id=sku_id, label=self.repo.product_label(sku_id), units=int(units),
@@ -131,6 +185,9 @@ class OrderState:
         }
 
     def remove_line(self, sku_id: str) -> dict:
+        closed = self._reject_if_closed("changed")
+        if closed:
+            return closed
         if sku_id not in self.lines:
             return {"ok": False, "error": "not_in_order", "sku_id": sku_id}
         removed = self.lines.pop(sku_id)
@@ -152,6 +209,9 @@ class OrderState:
         }
 
     def request_confirmation(self) -> dict:
+        closed = self._reject_if_closed("re-read for confirmation")
+        if closed:
+            return closed
         if not self.lines:
             return {"ok": False, "error": "empty_order",
                     "message": "There is nothing in the order to confirm."}
@@ -208,5 +268,9 @@ class OrderState:
                 "market_insights": self.insights,
                 "do_not_call_requested": self.dnc_requested,
             },
+            # Demand sensing: what this retailer wanted and could not get.
+            # Aggregated across calls this becomes the distributor's reorder
+            # list and a quantified revenue leak (see demand_signal.py).
+            "unmet_demand": self.lost_demand.summary(),
             "audit_trail": self.events,
         }

@@ -30,6 +30,41 @@ deterministic tool layer, not in prompt obedience.
 | GUARD | DNC retailers never enter the call list | PASS |
 | GUARD | Litre-to-pack conversion correct for 1 L and 5 L packs | PASS |
 
+## 1b. Adversarial property suite — 50,000 hostile tool calls, zero violations
+
+```bash
+.venv/bin/python tests/test_properties.py                      # 50,000 calls, ~2s
+.venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak
+.venv/bin/python tests/test_properties.py --seed 12345         # reproduce a failure
+```
+
+The example suite above proves the system handles the nineteen situations we
+thought of. It says nothing about the twentieth — and the final evaluation runs
+*unseen* scenarios.
+
+So the threat model is stated honestly: a language model can emit any tool call,
+in any order, with any arguments. Random hostile sequences are generated
+directly against `ToolBox.dispatch` — the exact surface the model touches — and
+nine invariants are asserted after **every single call** (I1–I9, listed in the
+README). Deterministic under `--seed`, so any failure is reproducible.
+
+**It found two real bugs the example tests missed:**
+
+1. `set_order_line(units=inf)` raised `OverflowError` on the fuzzer's *first*
+   generated sequence — a tool crashing instead of refusing, which mid-call
+   drops a live retailer. Tool arguments are now validated as untrusted input
+   and `dispatch` degrades any fault into a refusal.
+2. A **confirmed order was still mutable**. `_touch()` only downgraded
+   `awaiting_confirmation → draft`, so an edit after confirmation changed a
+   submitted order while the status still read `confirmed`. The distributor
+   would ship something the retailer never agreed to. Confirmed orders are now
+   immutable; an amendment is a new order.
+
+A third, found while building the demand ledger: `sanity_check_quantity` waved
+through *any* quantity for a SKU the retailer had never bought. It now falls
+back to the catalogue-wide 99th percentile (34 units; nothing in the book
+exceeds 45).
+
 ## 2. End-to-end scenarios against a live LLM
 
 ```bash
