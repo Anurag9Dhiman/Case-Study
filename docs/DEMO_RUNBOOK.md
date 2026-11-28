@@ -132,8 +132,75 @@ Then run the test suite live — it takes seconds and needs no API key:
 .venv/bin/python tests/test_guardrails.py
 ```
 
-> "The Call_Scenarios sheet has a Pass_Criteria column. We turned it into a test suite. 15 of
-> 15 passing, in CI."
+> "The Call_Scenarios sheet has a Pass_Criteria column. We turned it into a test suite.
+> 22 of 22 passing, in CI, with no API key."
+
+---
+
+## The four closers — each one runs in seconds, none needs an API key
+
+Use these when they push, or when quota fails you. They are the strongest
+material in the submission and they are all offline.
+
+### 1. "How do you know it survives a scenario you have not seen?"
+
+```bash
+.venv/bin/python tests/test_properties.py
+```
+
+> "Examples prove we handled the nineteen we thought of. They say nothing about
+> the twentieth, and you are about to run three I have never seen. So we fuzz:
+> a model can emit any tool call, in any order, with any arguments. Fifty
+> thousand hostile calls, twelve invariants checked after every single one.
+> Zero violations. The overnight soak is 1.6 million."
+
+Then the honest part, which is what actually lands:
+
+> "It found two real bugs my example tests missed. A tool that crashed instead
+> of refusing — that drops a live retailer. And a confirmed order that was
+> still editable, so the distributor ships one thing and the retailer agreed to
+> another. That second one *is* the 'actually, add one more' surprise."
+
+### 2. "What if your order system is down?"
+
+```bash
+MARICO_OMS_FAIL=1 .venv/bin/python tests/test_guardrails.py | grep OMS
+```
+
+> "The retailer has already been told the order is placed. You cannot take that
+> sentence back. So delivery is idempotent, retried, and queued to an outbox if
+> it still fails. Losing a confirmed order is worse than refusing it, because
+> nobody finds out until the retailer complains."
+
+### 3. "How do you know it is not making prices up?"
+
+Ask it a pricing question live — *"Saffola Gold 5 litre ka rate kya hai?"* —
+then point at the exceptions panel.
+
+> "Every number it says is checked against the tool result it came from. Eight
+> twenty is the billing price, two-o-five is the margin, ten twenty-five is
+> MRP — all three from `get_product_info`, none from the model. Zero ungrounded
+> numbers across the run."
+
+### 4. "What is this worth beyond saving telecaller cost?"
+
+```bash
+.venv/bin/python scripts/demand_report.py D005
+```
+
+> "Taking orders is the visible half. The other half is that every refusal is
+> measured. A human telecaller says 'not available' and the information dies on
+> the call. D005 alone cannot supply seventy-six thousand rupees a month of
+> Saffola Gold 5 litre — and it holds zero of the two SKUs your own cross-sell
+> column tells the agent to pitch there. Across this 100-retailer book it is
+> 7.7 lakh a month."
+
+**If they ask you to extrapolate that to 5 lakh retailers, do not.** Say:
+
+> "I would not multiply it up — stock-outs are specific to each distributor's
+> replenishment cycle and this is one snapshot. The claim is the mechanism: at
+> that scale the agent measures the real number continuously, per distributor,
+> per SKU, per day. No human floor can produce that."
 
 ---
 
