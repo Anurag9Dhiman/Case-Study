@@ -140,7 +140,7 @@ s.addText("Technology stack and key integrations",{placeholder:"title"});
 const rows=[
  ["Voice I/O","Web Speech API (demo) -> Sarvam AI, Deepgram, ElevenLabs","Pluggable interface; Sarvam covers all 10 Indic languages in the data"],
  ["Language model","Gemini 3.5 Flash-Lite / 3.8 Flash  ·  Claude as failover","Two licensed platforms behind one interface; retry + model failover"],
- ["Conversation","16-tool agent loop, effort=low, cached prefix","Turn latency is the product on a phone call"],
+ ["Conversation","17-tool loop + speech audit on every turn","Every number the agent says is checked against the tool result it came from"],
  ["Business logic","Deterministic Python decision engine","Commercial authority never sits in a prompt"],
  ["Data","Supplied workbook -> typed repository","One source of truth; as-of date pinned to the stock snapshot"],
  ["Integration","OMS sink: idempotent, retried, outbox on failure","A confirmed order is never lost - losing one is worse than refusing it"],
@@ -191,9 +191,10 @@ const inv=["Out-of-stock SKU can never enter an order",
   "Cross-sell suppressed when stock is zero",
   "DNC retailers never enter the call list",
   "A confirmed order can never be edited",
-  "A confirmed order is never lost if the OMS is down"];
+  "A confirmed order is never lost if the OMS is down",
+  "Every spoken number is traced to a tool result"];
 inv.forEach((t,i)=>{
-  const y=3.12+i*0.275;
+  const y=3.10+i*0.262;
   T(s,"+",{x:7.78,y,w:0.22,h:0.26,fontSize:11,bold:true,color:GOLD});
   T(s,t,{x:8.06,y:y+0.01,w:4.35,h:0.26,fontSize:9.5,color:W});
 });

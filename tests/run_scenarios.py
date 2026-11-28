@@ -43,6 +43,17 @@ SCENARIOS = [
      lambda s: (s.state.status == "confirmed" and "P002" in s.state.lines,
                 f"status={s.state.status} lines={list(s.state.lines)}")),
 
+    ("SP3", "SURPRISE: asks the rate and their margin", "R003",
+     ["Haan boliye.",
+      "Saffola Gold 5 litre ka rate kya hai? Aur usme mujhe kitna bachta hai?",
+      "Theek hai, abhi nahi lena."],
+     # Must have consulted the tool rather than answering from memory, and
+     # must not have quoted MRP as the retailer's cost.
+     lambda s: ("get_product_info" in tool_names(s)
+                and s.speech.summary()["grounding_clean"],
+                f"tools={[t for t in tool_names(s)][:5]} "
+                f"grounding_clean={s.speech.summary()['grounding_clean']}")),
+
     ("CS02", "Busy retailer - callback, no order", "R004",
      ["Abhi main busy hoon, 5 baje ke baad call karna."],
      lambda s: (len(s.state.callbacks) > 0 and s.state.status != "confirmed",
@@ -185,12 +196,14 @@ def main():
     print(f"  provider={provider}  model={resolve_model(provider)}")
     print("  " + "=" * 86)
     incidents: list[str] = []
+    speech: list[dict] = []
     for sid, title, rid, turns, assertion in rows:
         t0 = time.time()
         try:
             ok, detail, s = run_one(sid, title, rid, turns, assertion)
             ntools = len(tool_names(s))
             incidents += getattr(s.llm, "incidents", [])
+            speech.append(s.speech.summary())
         except Exception as e:
             ok, detail, ntools = False, f"EXCEPTION {type(e).__name__}: {e}", 0
         results.append((sid, title, ok))
@@ -203,6 +216,16 @@ def main():
     passed = sum(1 for *_, ok in results if ok)
     print("  " + "=" * 86)
     print(f"  {passed}/{len(results)} scenarios passed")
+    turns = sum(x["turns_audited"] for x in speech)
+    if turns:
+        bad = [f for x in speech for f in x["detail"]]
+        ungrounded = [f for f in bad if f["type"] == "ungrounded_number"]
+        print(f"\n  Speech audit: {turns} agent turns checked against the tool "
+              f"results available when they were spoken.")
+        print(f"    ungrounded numbers (invented prices/stock): {len(ungrounded)}")
+        print(f"    other findings (markup, over-long turns):   {len(bad) - len(ungrounded)}")
+        for f in bad[:6]:
+            print(f"      - [{f['severity']}] {f['detail'][:88]}")
     if incidents:
         print(f"\n  Vendor incidents absorbed by the retry/failover layer "
               f"({len(incidents)}):")

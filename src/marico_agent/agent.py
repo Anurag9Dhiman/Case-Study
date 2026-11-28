@@ -20,6 +20,7 @@ from .data_layer import Repo, load_repo
 from .llm import Provider, ToolCall, make_provider
 from .order_state import OrderState
 from .prompts import build_system
+from .speech_audit import SpeechAudit
 from .tools import TOOLS, ToolBox
 
 
@@ -61,6 +62,9 @@ class CallSession:
         self.system = build_system(r["Preferred_Language"], r["Retailer_Name"])
         self.llm.begin(self.system, TOOLS)
         self.transcript: list[Turn] = []
+        # Audits what the agent SAYS against what it was told. The tool layer
+        # keeps the order correct; this keeps the speech honest.
+        self.speech = SpeechAudit()
         self.usage = {"input": 0, "output": 0, "cache_read": 0,
                       "cache_write": 0, "requests": 0}
 
@@ -80,6 +84,7 @@ class CallSession:
         """Feed one retailer utterance; return the agent's spoken reply."""
         if self.blocked:
             return self.block_reason
+        self.speech.observe_retailer(retailer_text)
         self.llm.user(retailer_text)
         return self._run(on_tool)
 
@@ -99,6 +104,7 @@ class CallSession:
             pairs: list[tuple[ToolCall, dict]] = []
             for call in step.tool_calls:
                 out = self.tools.dispatch(call.name, dict(call.args))
+                self.speech.observe_tool_result(out)
                 if on_tool:
                     on_tool(call.name, dict(call.args), out)
                 self.transcript.append(
@@ -108,6 +114,7 @@ class CallSession:
             self.llm.tool_results(pairs)
 
         reply = " ".join(spoken).strip()
+        self.speech.audit_agent_turn(reply)
         self.transcript.append(Turn("agent", reply))
         return reply
 
@@ -128,6 +135,7 @@ class CallSession:
             },
             # Every refusal is a measurement, not just a dead end.
             "unmet_demand": self.state.lost_demand.summary(),
+            "speech_audit": self.speech.summary(),
             "call_ended": self.tools.call_ended,
             "order_id": self.state.order_id,
             "usage": self.usage,

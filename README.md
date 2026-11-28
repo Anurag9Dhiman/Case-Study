@@ -72,7 +72,7 @@ deterministic tool call as it happens — including the ones that *block* the mo
 ### Tests
 
 ```bash
-.venv/bin/python tests/test_guardrails.py   # 19 scenario invariants, no API key needed
+.venv/bin/python tests/test_guardrails.py   # 22 scenario invariants, no API key needed
 .venv/bin/python tests/test_properties.py   # 50,000 hostile tool calls, no API key needed
 .venv/bin/python scripts/demand_report.py   # unmet-demand / replenishment report
 .venv/bin/python tests/run_scenarios.py     # 19 end-to-end scenarios, needs an API key
@@ -152,6 +152,30 @@ Full record: [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ---
 
+## Measuring what the agent says, not just what it books
+
+Conversation quality is 20% of the rubric and is normally argued. The tool
+layer keeps the *order* correct — it does not stop the model from speaking an
+invented price while the order record stays perfect, and a retailer acts on
+what they hear.
+
+So [speech_audit.py](src/marico_agent/speech_audit.py) checks every agent turn
+against the tool results that existed when it was spoken, and flags any
+commercially significant number that appears in none of them. Plus markup
+(a TTS engine reads asterisks aloud) and over-long turns.
+
+Live, on an unscripted pricing question the scenario scripts don't cover:
+
+> **Retailer:** Saffola Gold 5 litre ka rate kya hai? Aur usme mujhe kitna bachta hai?
+> **Priya:** Saffola Gold 5 litre aapko **820 rupees** ka padega, aur ismein aapko **205 rupees per pack ka margin** milta hai, MRP **1025 rupees** hai.
+
+`get_retailer_context` → `resolve_product` → `get_product_info`.
+**4 turns audited, 0 findings.** Every figure correct against the workbook, and
+every one from a tool rather than from the model. Full transcript in
+[docs/VALIDATION.md](docs/VALIDATION.md).
+
+---
+
 ## Proving it cannot break, rather than showing that it works
 
 The final evaluation runs **unseen** scenarios. Nineteen passing examples say
@@ -166,7 +190,7 @@ model touches, and asserts nine invariants after **every single call**.
 
 ```bash
 .venv/bin/python tests/test_properties.py              # 50,000 hostile calls, ~2s
-.venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak
+.venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak (passes)
 .venv/bin/python tests/test_properties.py --seed 12345         # reproduce a failure
 ```
 

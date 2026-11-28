@@ -179,6 +179,27 @@ check("GUARD", "Product info quotes billing rate and margin, never MRP as cost",
       f"margin={_pi['retailer_margin_inr_per_unit']}")
 
 
+# -- The agent cannot invent a number without it being detected ------------
+from marico_agent.speech_audit import SpeechAudit                 # noqa: E402
+
+_sa = SpeechAudit()
+_sa.observe_tool_result({"retailer_rate_inr": 820.0, "available_units": 7})
+_sa.observe_retailer("mujhe 5 chahiye")
+_ok = _sa.audit_agent_turn("Saffola Gold ka rate 820 rupaye hai, 7 available hain.")
+_bad = _sa.audit_agent_turn("Aapke liye special rate 999 rupaye kar deti hoon.")
+check("GUARD", "Grounded numbers pass, invented numbers are flagged",
+      not _ok and any(f["type"] == "ungrounded_number" for f in _bad),
+      f"grounded_ok={not _ok} invented_flagged={len(_bad)}")
+
+_mk = SpeechAudit().audit_agent_turn("**Order**\n* Parachute x 5")
+check("GUARD", "Markup never reaches the TTS engine undetected",
+      any(f["type"] == "markup_in_speech" for f in _mk))
+
+_chat = SpeechAudit().audit_agent_turn("Haan ji, do minute mein batati hoon.")
+check("GUARD", "Conversational small numbers are not false positives",
+      _chat == [], f"findings={len(_chat)}")
+
+
 # --------------------------------------------------------------------------
 if __name__ == "__main__":
     width = max(len(n) for _, n, _, _ in RESULTS) + 2

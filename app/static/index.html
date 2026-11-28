@@ -249,6 +249,11 @@ function render(s){
   e.escalations.forEach(c=>items.push(`Escalated (${c.category}): ${c.reason}`));
   e.insights.forEach(c=>items.push(`Market insight: ${c.insight}`));
   if(e.dnc_requested) items.push('Do-not-call requested — flag set');
+  // What the agent SAID, checked against what it was told. An invented
+  // price is a real defect even when the order record is perfect.
+  const sa = s.speech_audit;
+  if (sa && sa.detail) sa.detail.forEach(f => items.push(
+    `Speech (${f.severity}): ${f.detail}`));
   // Demand the distributor could not supply. This is the by-product that
   // makes the agent a sensing instrument and not just an order taker.
   const u = s.unmet_demand;
