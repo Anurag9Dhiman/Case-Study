@@ -7,10 +7,28 @@ from __future__ import annotations
 
 USD_INR = 88.0
 
-# --- Claude pricing, $ per 1M tokens (Anthropic first-party, Nov 2026) -----
+# --- List pricing, USD per 1M tokens --------------------------------------
+# Gemini: aistudio.google.com/docs/pricing, read 2026-11-28. Output prices
+# INCLUDE thinking tokens. NOTE the promotional step: Gemini 3.6/3.8 Flash
+# input is $0.75 through 2026-12-31 and $1.50 from 2027-01-01, with output
+# $3.75 -> $7.50. The 2027 rates are modelled below as `_2027` so the pilot
+# is not costed on a price that expires five weeks after this submission.
+# Anthropic: first-party list pricing, Nov 2026.
 PRICES = {
-    "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read": 0.10},
-    "claude-haiku-5-5":  {"in": 0.10, "out": 0.50,  "cache_read": 0.01},
+    "gemini-3.5-flash-lite":      {"in": 0.30, "out": 2.50,  "cache_read": 0.03},
+    "gemini-3.8-flash":           {"in": 0.75, "out": 3.75,  "cache_read": 0.075},
+    "gemini-3.8-flash_2027":      {"in": 1.50, "out": 7.50,  "cache_read": 0.15},
+    "claude-haiku-5-5":           {"in": 0.10, "out": 0.50,  "cache_read": 0.01},
+    "claude-sonnet-5-5":          {"in": 2.00, "out": 10.00, "cache_read": 0.10},
+}
+
+# Routing: the measured shape of this dataset is that most calls are plain
+# replenishment, which a cheap fast model handles correctly because the
+# commercial decisions are made in the tool layer, not by the model.
+ROUTES = {
+    "Gemini (primary)":   ("gemini-3.5-flash-lite", "gemini-3.8-flash", 0.70),
+    "Gemini (2027 rates)": ("gemini-3.5-flash-lite", "gemini-3.8-flash_2027", 0.70),
+    "Claude (failover)":  ("claude-haiku-5-5", "claude-sonnet-5-5", 0.70),
 }
 
 # --- Per-call token profile (measured shape of a ~3 min replenishment call)
@@ -70,14 +88,19 @@ def main():
     print(f"  {'human telecaller':<20}{'-':>10}{'-':>12}{human:>12.2f}  "
           f"(INR {HUMAN_CTC_MONTH:,}/mo, {HUMAN_CALLS_DAY} calls/day)")
 
-    # Blended routing: most calls are simple replenishment -> Haiku.
-    split = 0.70
-    blended = split * costs["claude-haiku-5-5"]["total_inr"] + \
-              (1 - split) * costs["claude-sonnet-5-5"]["total_inr"]
-    print(f"\n  Blended ({split:.0%} Haiku / {1-split:.0%} Sonnet routing): "
-          f"INR {blended:.2f} per call")
-    print(f"  Saving vs human: {(1 - blended / human):.0%} per call "
-          f"({human - blended:.2f} INR)")
+    # Blended routing, per platform. The agent runs on either vendor behind
+    # one interface, so this is a procurement choice and not a rewrite.
+    print(f"\n  {'Blended route':<24}{'Split':>8}{'INR/call':>12}{'vs human':>12}")
+    print("  " + "-" * 56)
+    blends = {}
+    for label, (cheap, rich, split) in ROUTES.items():
+        b = split * costs[cheap]["total_inr"] + (1 - split) * costs[rich]["total_inr"]
+        blends[label] = b
+        print(f"  {label:<24}{f'{split:.0%}/{1-split:.0%}':>8}"
+              f"{b:>12.2f}{(1 - b / human):>11.0%}")
+    blended = blends["Gemini (primary)"]
+    print(f"\n  Costed on the Gemini primary route: INR {blended:.2f} per call "
+          f"({(1 - blended / human):.0%} below a human telecaller).")
 
     # --- Capacity ---------------------------------------------------------
     print("\n" + "=" * 72)

@@ -249,6 +249,13 @@ function render(s){
   e.escalations.forEach(c=>items.push(`Escalated (${c.category}): ${c.reason}`));
   e.insights.forEach(c=>items.push(`Market insight: ${c.insight}`));
   if(e.dnc_requested) items.push('Do-not-call requested — flag set');
+  // Vendor degradation is shown, not hidden: an operations team has to see
+  // the failures it is living through.
+  const L = s.llm || {};
+  (L.incidents || []).forEach(i => items.push(
+    (i.indexOf('failover') === 0 ? 'LLM ' : 'LLM degraded: ') + i));
+  if (L.active_model && L.active_model !== L.model)
+    items.push(`LLM now serving on ${L.active_model} (configured: ${L.model})`);
   $('exc').innerHTML = items.length
     ? items.map(i=>`<div class="exc">${i}</div>`).join('')
     : '<div class="empty">None.</div>';

@@ -1,6 +1,12 @@
-"""Claude tool-use conversation loop.
+"""The conversation loop.
 
-Licensed LLM platform: Anthropic Claude API.
+Provider-agnostic by design: the loop below contains no vendor API call. It
+asks a `Provider` (llm.py) for one step, dispatches whatever tool calls came
+back through the authority layer (tools.py), and feeds the results back.
+
+Read this loop closely and note what is NOT in it: no price, no stock figure,
+no SKU, no unit conversion. The model proposes; `ToolBox.dispatch` rules.
+Licensed LLM platforms: Google Gemini API and Anthropic Claude API.
 """
 from __future__ import annotations
 
@@ -9,10 +15,9 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable
 
-from anthropic import Anthropic
-
-from .config import EFFORT, MAX_TOKENS, MODEL
+from .config import resolve_model, resolve_provider
 from .data_layer import Repo, load_repo
+from .llm import Provider, ToolCall, make_provider
 from .order_state import OrderState
 from .prompts import build_system
 from .tools import TOOLS, ToolBox
@@ -29,7 +34,8 @@ class CallSession:
     """One telephone call with one retailer."""
 
     def __init__(self, retailer_id: str, repo: Repo | None = None,
-                 client: Anthropic | None = None, model: str | None = None,
+                 llm: Provider | None = None, model: str | None = None,
+                 provider: str | None = None,
                  allow_dnc_override: bool = False):
         self.repo = repo or load_repo()
         r = self.repo.retailer(retailer_id)
@@ -49,10 +55,11 @@ class CallSession:
 
         self.state = OrderState(repo=self.repo, retailer_id=retailer_id)
         self.tools = ToolBox(self.repo, self.state)
-        self.model = model or MODEL
-        self.client = client or Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+        self.provider_name = provider or resolve_provider()
+        self.model = model or resolve_model(self.provider_name)
+        self.llm = llm or make_provider(self.provider_name, self.model)
         self.system = build_system(r["Preferred_Language"], r["Retailer_Name"])
-        self.messages: list[dict] = []
+        self.llm.begin(self.system, TOOLS)
         self.transcript: list[Turn] = []
         self.usage = {"input": 0, "output": 0, "cache_read": 0,
                       "cache_write": 0, "requests": 0}
@@ -66,72 +73,39 @@ class CallSession:
         """Agent speaks first (outbound call)."""
         if self.blocked:
             return self.block_reason
-        self.messages.append({"role": "user", "content":
-                              "[SYSTEM] The retailer has picked up the phone. Greet them."})
+        self.llm.user("[SYSTEM] The retailer has picked up the phone. Greet them.")
         return self._run(on_tool)
 
     def say(self, retailer_text: str, on_tool: Callable | None = None) -> str:
         """Feed one retailer utterance; return the agent's spoken reply."""
         if self.blocked:
             return self.block_reason
-        self.messages.append({"role": "user", "content": retailer_text})
+        self.llm.user(retailer_text)
         return self._run(on_tool)
 
     # ------------------------------------------------------------------
     def _run(self, on_tool: Callable | None = None, max_iters: int = 12) -> str:
         spoken: list[str] = []
         for _ in range(max_iters):
-            resp = self.client.messages.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                # Cache the system prompt + tool schemas: they are byte-identical on
-                # every turn of every call, so after the first request they are
-                # served at ~1/20th of input price and shave latency off each turn.
-                system=[{"type": "text", "text": self.system,
-                         "cache_control": {"type": "ephemeral"}}],
-                tools=TOOLS,
-                # Voice calls are latency-critical - a retailer will not wait.
-                output_config={"effort": EFFORT},
-                messages=self.messages,
-            )
-            u = resp.usage
-            self.usage["input"] += u.input_tokens
-            self.usage["output"] += u.output_tokens
-            self.usage["cache_read"] += getattr(u, "cache_read_input_tokens", 0) or 0
-            self.usage["cache_write"] += getattr(u, "cache_creation_input_tokens", 0) or 0
-            self.usage["requests"] += 1
-            assistant_content = []
-            tool_uses = []
-            for block in resp.content:
-                if block.type == "text":
-                    if block.text.strip():
-                        spoken.append(block.text.strip())
-                    assistant_content.append({"type": "text", "text": block.text})
-                elif block.type == "tool_use":
-                    assistant_content.append({
-                        "type": "tool_use", "id": block.id,
-                        "name": block.name, "input": block.input,
-                    })
-                    tool_uses.append(block)
+            step = self.llm.step()
+            for k, v in step.usage.items():
+                self.usage[k] = self.usage.get(k, 0) + v
+            spoken.extend(step.text)
 
-            self.messages.append({"role": "assistant", "content": assistant_content})
-
-            if not tool_uses:
+            if not step.tool_calls:
                 break
 
-            results = []
-            for tu in tool_uses:
-                out = self.tools.dispatch(tu.name, dict(tu.input))
+            # The model has PROPOSED these calls. The tool layer decides.
+            pairs: list[tuple[ToolCall, dict]] = []
+            for call in step.tool_calls:
+                out = self.tools.dispatch(call.name, dict(call.args))
                 if on_tool:
-                    on_tool(tu.name, dict(tu.input), out)
-                self.transcript.append(Turn("tool", tu.name,
-                                            [{"input": dict(tu.input), "output": out}]))
-                results.append({"type": "tool_result", "tool_use_id": tu.id,
-                                "content": json.dumps(out, default=str)})
-            self.messages.append({"role": "user", "content": results})
-
-            if resp.stop_reason != "tool_use":
-                break
+                    on_tool(call.name, dict(call.args), out)
+                self.transcript.append(
+                    Turn("tool", call.name,
+                         [{"input": dict(call.args), "output": out}]))
+                pairs.append((call, out))
+            self.llm.tool_results(pairs)
 
         reply = " ".join(spoken).strip()
         self.transcript.append(Turn("agent", reply))
@@ -155,4 +129,12 @@ class CallSession:
             "call_ended": self.tools.call_ended,
             "order_id": self.state.order_id,
             "usage": self.usage,
+            "llm": {
+                "provider": self.provider_name,
+                "model": self.model,
+                # The model actually serving right now - may differ from the
+                # configured one after a failover.
+                "active_model": getattr(self.llm, "active_model", self.model),
+                "incidents": list(getattr(self.llm, "incidents", [])),
+            },
         }

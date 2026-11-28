@@ -30,8 +30,8 @@ merely demo well.
    └────┬─────┘
         │ text
    ┌────▼──────────────────────────────┐
-   │ Conversation layer (Claude)       │  language, empathy, negotiation, read-back
-   │ claude-sonnet-5-5 · 16 tools      │
+   │ Conversation layer (swappable)    │  language, empathy, negotiation, read-back
+   │ Gemini 3.5 Flash │ Claude Sonnet  │  16 tools · retry + model failover
    └────┬──────────────────────────────┘
         │ tool calls only
    ┌────▼──────────────────────────────┐
@@ -58,7 +58,7 @@ merely demo well.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-cp .env.example .env          # add your Anthropic API key
+cp .env.example .env          # add GEMINI_API_KEY or ANTHROPIC_API_KEY
 .venv/bin/uvicorn app.server:app --reload --port 8000
 ```
 
@@ -73,9 +73,61 @@ deterministic tool call as it happens — including the ones that *block* the mo
 
 ```bash
 .venv/bin/python tests/test_guardrails.py   # 15 invariants, no API key needed
-.venv/bin/python tests/run_scenarios.py     # 19 end-to-end scenarios, needs API key
+.venv/bin/python tests/run_scenarios.py     # 19 end-to-end scenarios, needs an API key
+MARICO_PROVIDER=anthropic .venv/bin/python tests/run_scenarios.py   # same suite, other vendor
 .venv/bin/python scripts/economics.py       # unit economics + 5-lakh capacity model
 ```
+
+---
+
+## Licensed LLM platform
+
+Two are wired up behind one interface (`src/marico_agent/llm.py`):
+
+| | Platform | Default model | Role |
+|---|---|---|---|
+| Primary | **Google Gemini API** | `gemini-3.5-flash` | Conversation, tool calling |
+| Failover | **Anthropic Claude API** | `claude-sonnet-5-5` | Same suite, different vendor |
+
+```bash
+MARICO_PROVIDER=anthropic .venv/bin/python tests/run_scenarios.py
+```
+
+That switch changes no business logic, because there is none in the model. It is
+the clearest proof the authority boundary is real: if the guardrails held only
+because one vendor follows instructions well, swapping vendors would break them.
+
+### Model capacity is treated as a routable resource
+
+Hosted model tiers ration and brown out. Measured on this project's quota on
+2026-11-28:
+
+| Model | Availability | Latency |
+|---|---|---|
+| `gemini-3.5-flash` | 6/6 | p50 **2.73 s**, max 3.92 s |
+| `gemini-3.8-flash` | 2/6 | p50 **125 s** (HTTP 503) |
+| `gemini-4-*` | 0/6 | HTTP 429 (quota) |
+
+So the primary model is the **measured** one, not the newest one, and vendor
+errors are classified rather than blanket-retried:
+
+- **429 / 404** → this model is unusable; move to the next one **immediately**.
+  Gemini meters requests per day *per model*, and the observed 429 carried
+  `retryDelay=2001s` — waiting would strand a live call. A pool of eight models
+  is eight quota buckets.
+- **500 / 502 / 503 / 504** → transient load shedding; short jittered backoff,
+  then fail over.
+- **400 / 401 / 403** → our bug or a bad credential. Raised, never masked.
+
+During the live scenario run this layer absorbed **36 vendor incidents** —
+including two model-to-model failovers mid-call — and every scenario still
+passed. Incidents are printed after each run and shown on the operator console,
+because an operations team needs to see degradation it is living through.
+Full record: [docs/VALIDATION.md](docs/VALIDATION.md).
+
+> **Free-tier note.** A free Gemini key allows 20 requests per day *per model*;
+> one live call costs 10–20. Enable billing before any demo — this is the ~₹2,000
+> subscription the brief reimburses.
 
 ---
 
@@ -237,7 +289,8 @@ src/marico_agent/
   order_state.py     order cart state machine
   tools.py           16 deterministic tools exposed to the model
   prompts.py         system prompt
-  agent.py           Claude tool-use loop (caching, effort, usage tracking)
+  agent.py           provider-agnostic conversation loop
+  llm.py             LLM boundary: Gemini + Claude providers, retry/failover
   oms.py             mock order management system sink
 app/
   server.py          FastAPI + WebSocket

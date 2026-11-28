@@ -1,9 +1,9 @@
-"""End-to-end scenario harness - drives the REAL agent (Claude + tools).
+"""End-to-end scenario harness - drives the REAL agent (live LLM + tools).
 
 Replays scripted retailer turns for each Call_Scenario and asserts the sheet's
 own Pass_Criteria against the resulting order state.
 
-Requires ANTHROPIC_API_KEY.
+Requires GEMINI_API_KEY or ANTHROPIC_API_KEY (whichever provider is selected).
     python tests/run_scenarios.py            # all
     python tests/run_scenarios.py CS03 CS13  # selected
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,6 +24,9 @@ from marico_agent.agent import CallSession      # noqa: E402
 from marico_agent.data_layer import load_repo   # noqa: E402
 
 REPO = load_repo()
+
+# Seconds between scenarios; raise it if the vendor starts returning 429.
+PACE_S = float(os.getenv("MARICO_PACE_S", "2.0"))
 
 
 def tool_names(s: CallSession) -> list[str]:
@@ -166,27 +170,45 @@ def run_one(sid, title, rid, turns, assertion):
 
 
 def main():
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("\n  ANTHROPIC_API_KEY not set. Copy .env.example to .env and add your key.\n")
+    from marico_agent.config import resolve_model, resolve_provider
+
+    provider = resolve_provider()
+    key = "GEMINI_API_KEY" if provider == "gemini" else "ANTHROPIC_API_KEY"
+    if not os.environ.get(key):
+        print(f"\n  {key} not set. Copy .env.example to .env and add your key.\n")
         sys.exit(2)
 
     wanted = {a.upper() for a in sys.argv[1:]}
     rows = [x for x in SCENARIOS if not wanted or x[0] in wanted]
     results = []
     print(f"\n  MARICO AI TELECALLING - END-TO-END SCENARIO SUITE ({len(rows)} scenarios)")
+    print(f"  provider={provider}  model={resolve_model(provider)}")
     print("  " + "=" * 86)
+    incidents: list[str] = []
     for sid, title, rid, turns, assertion in rows:
+        t0 = time.time()
         try:
             ok, detail, s = run_one(sid, title, rid, turns, assertion)
             ntools = len(tool_names(s))
+            incidents += getattr(s.llm, "incidents", [])
         except Exception as e:
             ok, detail, ntools = False, f"EXCEPTION {type(e).__name__}: {e}", 0
         results.append((sid, title, ok))
         print(f"  {sid:<5} {title:<46} {'PASS' if ok else 'FAIL'}  "
-              f"[{ntools} tool calls] {detail}")
+              f"[{ntools} tools {time.time() - t0:5.1f}s] {detail}")
+        # Pace the suite. 19 scenarios x ~6 turns in a tight loop trips the
+        # per-minute request quota, which would read as an agent failure when
+        # it is really a load-shedding response from the vendor.
+        time.sleep(PACE_S)
     passed = sum(1 for *_, ok in results if ok)
     print("  " + "=" * 86)
-    print(f"  {passed}/{len(results)} scenarios passed\n")
+    print(f"  {passed}/{len(results)} scenarios passed")
+    if incidents:
+        print(f"\n  Vendor incidents absorbed by the retry/failover layer "
+              f"({len(incidents)}):")
+        for i in dict.fromkeys(incidents):
+            print(f"    - {i}")
+    print()
     sys.exit(0 if passed == len(results) else 1)
 
 

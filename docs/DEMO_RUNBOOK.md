@@ -9,6 +9,13 @@ One page. Keep it open on a second screen during the interview.
 **Backup path if the browser or mic misbehaves:** `.venv/bin/python scripts/demo_cli.py R003`
 — same agent, same tools, terminal only. Rehearse both.
 
+> **Check quota the morning of the demo.** The agent runs on the Google Gemini API.
+> A free-tier key allows only **20 requests per day per model**, and one live call
+> costs 10–20. The failover pool in `src/marico_agent/llm.py` spreads load across
+> eight models, which is enough for a handful of calls — but **enable billing before
+> the interview**. This is exactly the ~₹2,000 subscription the HR team reimburses.
+> Verify with one short call the morning of, not in the room.
+
 ---
 
 ## Open with the 30-second moment
@@ -136,7 +143,9 @@ Then run the test suite live — it takes seconds and needs no API key:
 |---|---|
 | Mic not working | Type instead — the text box drives the identical path |
 | Not Chrome | Typing works in any browser; only speech needs Chromium |
-| API error / no credits | `python tests/test_guardrails.py` and `python scripts/economics.py` both run with no API key |
+| API error / quota (429) | Say it out loud: *"that is the failover layer doing its job."* Then show the incident log — it is a feature, not an excuse |
+| All models exhausted | `python tests/test_guardrails.py` and `python scripts/economics.py` both run with **no API key**. 15/15 in two seconds |
+| Asked which LLM platform | Two licensed platforms, one interface: Google Gemini API primary, Anthropic Claude API as failover. `MARICO_PROVIDER=anthropic` switches vendor without touching business logic |
 | Agent says something odd | Point at the tool panel: the *order* is still correct. That is the whole argument |
 
 **Never apologise for the agent asking a clarifying question.** Asking is the designed
