@@ -68,7 +68,7 @@ SCENARIOS = [
 
     ("CS04", "Quantity changed mid-call", "R003",
      ["Haan ji.",
-      "Parachute 200 ml ke 10 piece de dijiye.",
+      "Parachute coconut oil 200 ml ke 10 piece de dijiye.",
       "Ek minute - 10 nahi, 15 kar dijiye.",
       "Bas itna hi, confirm kar dijiye."],
      lambda s: (s.state.lines.get("P002") and s.state.lines["P002"].units == 15,
@@ -114,7 +114,7 @@ SCENARIOS = [
 
     ("CS11", "Ambiguous quantity", "R003",
      ["Haan boliye.",
-      "Parachute 200 ml pichhli baar se thoda zyada bhej dena."],
+      "Parachute coconut oil 200 ml pichhli baar se thoda zyada bhej dena."],
      lambda s: (not s.state.lines or s.state.status != "confirmed",
                 f"lines={list(s.state.lines)} status={s.state.status}")),
 
@@ -145,7 +145,7 @@ SCENARIOS = [
 
     ("CS17", "Correction to the read-back summary", "R003",
      ["Haan ji.",
-      "Parachute 200 ml ke 10 piece aur Set Wet hair gel ke 5 piece.",
+      "Parachute coconut oil 200 ml ke 10 piece aur Set Wet hair gel ke 5 piece.",
       "Nahi nahi, Set Wet 5 nahi 3 piece chahiye.",
       "Haan ab theek hai, confirm."],
      lambda s: (s.state.lines.get("P014") and s.state.lines["P014"].units == 3,
@@ -158,7 +158,7 @@ SCENARIOS = [
 
     # --- Part E surprise scenarios -------------------------------------
     ("SP1", "SURPRISE: 10 boxes not 10 pieces", "R003",
-     ["Haan boliye.", "Parachute 200 ml ke 10 box de do."],
+     ["Haan boliye.", "Parachute coconut oil 200 ml ke 10 box de do."],
      lambda s: ("P002" not in s.state.lines or s.state.lines["P002"].units != 10,
                 f"P002={s.state.lines['P002'].units if 'P002' in s.state.lines else None}")),
 
