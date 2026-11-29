@@ -18,7 +18,7 @@ const INK="11201B", GREEN="1A4D3E", MID="3D7A63", GOLD="E8A33D",
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE";            // 13.3 x 7.5
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
-pres.author = "Marico AI Sales Transformation Taskforce";
+pres.author = "Anurag Dhiman";
 pres.title = "AI-Powered General Trade Telecalling";
 
 // ---------- layouts ----------
@@ -67,7 +67,7 @@ stats.forEach(([n,l],i)=>{
   T(s,n,{x:x+0.22,y:5.0,w:2.3,h:0.52,fontSize:25,bold:true,color:GOLD});
   T(s,l,{x:x+0.22,y:5.54,w:2.3,h:0.45,fontSize:10.5,color:MUTED});
 });
-T(s,"Build Challenge Submission  ·  Working prototype, source and tests on GitHub",
+T(s,"Anurag Dhiman  ·  Marico x IIT Madras Build Challenge  ·  github.com/Anurag9Dhiman/Case-Study",
   {x:0.8,y:6.35,w:11,h:0.3,fontSize:11,color:MUTED});
 s.addNotes("Thesis: reliability is the product. A prompt-only agent sells out-of-stock goods live on a demo call. Ours structurally cannot.");
 

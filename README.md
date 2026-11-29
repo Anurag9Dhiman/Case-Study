@@ -5,7 +5,27 @@ their own language, understands what they need to restock, recommends only what 
 distributor can actually ship, captures the order, reads it back, and posts a structured
 record to the distributor's order management system.
 
-Built for the **Marico × IIT Madras AI Sales Transformation** build challenge.
+Built for the **Marico × IIT Madras AI Sales Transformation** build challenge
+by **Anurag Dhiman**.
+
+---
+
+## Submission contents
+
+| Deliverable | Where |
+|---|---|
+| **Solution presentation** (architecture, stack, integrations + scalability) | [docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf](docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf) · [.pptx](docs/Anurag_Dhiman_Marico_AI_Telecalling.pptx) |
+| **Working prototype** | `app/` (voice console) + `src/marico_agent/` — [quick start](#quick-start) |
+| **Required capabilities, traced to code and tests** | [docs/CAPABILITIES.md](docs/CAPABILITIES.md) |
+| **Validation record** (what was verified, and what was not) | [docs/VALIDATION.md](docs/VALIDATION.md) |
+| **Live demo runbook** | [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md) |
+
+Reviewers in a hurry: these two need no API key and take about half a minute.
+
+```bash
+.venv/bin/python tests/test_guardrails.py    # 23 commercial invariants
+.venv/bin/python tests/test_properties.py    # 50,000 hostile tool calls
+```
 
 ---
 
