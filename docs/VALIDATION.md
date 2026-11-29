@@ -37,7 +37,7 @@ deterministic tool layer, not in prompt obedience.
 ## 1b. Adversarial property suite — 1.6 million hostile tool calls, zero violations
 
 ```bash
-.venv/bin/python tests/test_properties.py                      # 50,000 calls, ~2s
+.venv/bin/python tests/test_properties.py                      # 50,000 calls, ~30s
 .venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak
 .venv/bin/python tests/test_properties.py --seed 12345         # reproduce a failure
 ```
@@ -52,7 +52,7 @@ directly against `ToolBox.dispatch` — the exact surface the model touches — 
 nine invariants are asserted after **every single call** (I1–I9, listed in the
 README). Deterministic under `--seed`, so any failure is reproducible.
 
-Two scales, both passing: **50,000 calls in about two seconds** (fast enough
+Two scales, both passing: **50,000 calls in about thirty seconds** (fast enough
 to run live in the room) and a **1.6 million call soak** (40,000 sequences ×
 40 calls), which completed with zero violations and no tool crashes.
 

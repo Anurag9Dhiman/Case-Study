@@ -179,7 +179,7 @@ dec.forEach(([h,b],i)=>{
 });
 card(s,{x:7.4,y:1.4,w:5.3,h:5.3,fill:GREEN});
 T(s,"50,000",{x:7.75,y:1.66,w:4.6,h:0.9,fontSize:50,bold:true,color:GOLD});
-T(s,"hostile tool calls fuzzed against the authority layer. Zero invariant violations. No API key, two seconds.",
+T(s,"hostile tool calls fuzzed against the authority layer. Zero invariant violations. No API key, half a minute.",
   {x:7.75,y:2.54,w:4.6,h:0.62,fontSize:11,color:PALE,lineSpacing:13});
 const inv=["Out-of-stock SKU can never enter an order",
   "Order can never exceed available stock",

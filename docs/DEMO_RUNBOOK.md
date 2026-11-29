@@ -137,7 +137,7 @@ Then run the test suite live — it takes seconds and needs no API key:
 
 ---
 
-## The four closers — each one runs in seconds, none needs an API key
+## The four closers — all offline, none needs an API key
 
 Use these when they push, or when quota fails you. They are the strongest
 material in the submission and they are all offline.
@@ -151,8 +151,8 @@ material in the submission and they are all offline.
 > "Examples prove we handled the nineteen we thought of. They say nothing about
 > the twentieth, and you are about to run three I have never seen. So we fuzz:
 > a model can emit any tool call, in any order, with any arguments. Fifty
-> thousand hostile calls, twelve invariants checked after every single one.
-> Zero violations. The overnight soak is 1.6 million."
+> thousand hostile calls in about thirty seconds, twelve invariants checked
+> after every single one. Zero violations. The soak is 1.6 million."
 
 Then the honest part, which is what actually lands:
 
@@ -211,7 +211,7 @@ then point at the exceptions panel.
 | Mic not working | Type instead — the text box drives the identical path |
 | Not Chrome | Typing works in any browser; only speech needs Chromium |
 | API error / quota (429) | Say it out loud: *"that is the failover layer doing its job."* Then show the incident log — it is a feature, not an excuse |
-| All models exhausted | `python tests/test_guardrails.py` and `python scripts/economics.py` both run with **no API key**. 15/15 in two seconds |
+| All models exhausted | `python tests/test_guardrails.py` and `python scripts/economics.py` both run with **no API key**. 22/22 in two seconds |
 | Asked which LLM platform | Two licensed platforms, one interface: Google Gemini API primary, Anthropic Claude API as failover. `MARICO_PROVIDER=anthropic` switches vendor without touching business logic |
 | Agent says something odd | Point at the tool panel: the *order* is still correct. That is the whole argument |
 

@@ -189,7 +189,7 @@ tool-call sequences directly against `ToolBox.dispatch`, the exact surface the
 model touches, and asserts nine invariants after **every single call**.
 
 ```bash
-.venv/bin/python tests/test_properties.py              # 50,000 hostile calls, ~2s
+.venv/bin/python tests/test_properties.py              # 50,000 hostile calls, ~30s
 .venv/bin/python tests/test_properties.py --n 40000 --len 40   # 1.6M call soak (passes)
 .venv/bin/python tests/test_properties.py --seed 12345         # reproduce a failure
 ```
