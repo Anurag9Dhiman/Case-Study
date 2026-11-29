@@ -22,8 +22,16 @@ The deterministic authority layer is **ported into that page and runs live** aga
 workbook data, so the refusals are genuinely computed rather than mocked. Six red buttons invite
 you to break it: order 500 units of a SKU with 91 in stock, order something out of stock, confirm
 without a read-back, edit a confirmed order, send `Infinity` as a quantity, order a SKU that does
-not exist. The spoken Hindi turns are replayed from a recorded call, and the page says so — a
-static page cannot hold an API key.
+not exist.
+
+**Voice.** The agent speaks its Hindi turns aloud (`speechSynthesis`, `hi-IN`) — the same
+browser speech path the full console uses, and the same pluggable seam that becomes Sarvam AI
+or Deepgram in production.
+
+**Live voice call.** Opened from the hosted link below, the page also runs a *real* conversation:
+Claude drives it, speaks Hindi, listens through the microphone, and is handed the twelve tools and
+nothing else — it cannot read a price or a stock level except by calling one. Talk to it as the
+retailer and try to make it sell you something the distributor does not have.
 
 ---
 

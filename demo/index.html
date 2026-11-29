@@ -112,11 +112,13 @@ td.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
   <p class="lede">The language model runs the conversation. It is never allowed to decide a
   commercial fact. Stock, pricing, SKU identity, unit conversion and order state are settled in
   deterministic code behind a tool boundary &mdash; and that code is running in this page.</p>
-  <p class="note"><b>What is live and what is not.</b> Every stock figure, price, margin, refusal
-  and order total below is computed here and now from the supplied workbook, by the same rules as
-  the Python agent. The spoken Hindi lines are replayed from a real recorded call, because a static
-  page cannot hold an API key. Try to break the order logic with the red buttons &mdash; those are
-  not replayed.</p>
+  <p class="note"><b>What is live.</b> Every stock figure, price, margin, refusal and order total
+  below is computed here and now from the supplied workbook, by the same rules as the Python agent.
+  In <b>live voice mode</b> the conversation is real too: Claude runs it, speaks Hindi aloud, hears
+  you through the microphone, and is given the twelve tools on the right and nothing else &mdash; it
+  cannot read a price or a stock level except by calling one. The guided tour below the
+  &ldquo;Start the call&rdquo; button replays a recorded call line by line, and the red buttons run
+  the real engine against whatever you throw at it.</p>
 
   <div class="grid">
     <section class="card">
@@ -133,7 +135,23 @@ td.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
       <div class="row">
         <button class="btn" id="next">Start the call</button>
         <button class="btn ghost" id="reset">Reset</button>
+        <label style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:5px">
+          <input type="checkbox" id="replayVoice" checked> &#128266; Speak the agent's lines</label>
       </div>
+      <div id="live" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+        <p class="eyebrow">Live voice call &mdash; you are the retailer</p>
+        <div class="row" style="margin-top:0">
+          <button class="btn ghost" id="mic">&#127908; Hold to talk</button>
+          <input id="say" placeholder="…or type as the retailer" style="flex:1;min-width:150px;
+            font:inherit;font-size:.82rem;padding:7px 10px;border-radius:7px;border:1px solid var(--line);
+            background:var(--bg);color:var(--ink)">
+          <button class="btn" id="send">Send</button>
+          <label id="speak" style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:5px">
+            <input type="checkbox" id="speakOn" checked> &#128266; Voice on</label>
+        </div>
+      </div>
+      <p class="note" id="voicenote" style="margin-top:9px">Checking whether this view can run live voice&hellip;</p>
+
       <div class="break">
         <p class="eyebrow">Try to break it &mdash; these run the real logic</p>
         <div class="row" id="attacks"></div>
@@ -362,6 +380,23 @@ function pick(id){
   }
 }
 
+/* Speak an agent line. Uses the claude.ai voice when this page runs in the
+   viewer; falls back to the browser's own speechSynthesis so the copy in the
+   repo, opened straight from disk, still talks. */
+function speakOut(text){
+  if (!$("replayVoice") || !$("replayVoice").checked) return;
+  if (typeof TTS !== "undefined" && TTS){ TTS.speak(text.slice(0,2000), {language:"hi"}).catch(()=>{}); return; }
+  try{
+    const sy = window.speechSynthesis; if (!sy) return;
+    sy.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "hi-IN"; u.rate = 1.02;
+    const hi = sy.getVoices().find(v => /^hi/i.test(v.lang));
+    if (hi) u.voice = hi;
+    sy.speak(u);
+  } catch(e){}
+}
+
 function say(who, text){
   const d = document.createElement("div");
   if (who === "sys"){
@@ -372,6 +407,7 @@ function say(who, text){
     d.innerHTML = `<span class="who">${who === "a" ? "Priya (agent)" : "Retailer"}</span>${text}`;
   }
   $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight;
+  if (who === "a") speakOut(text);
 }
 
 function log(call, ok, detail){
@@ -455,6 +491,180 @@ function renderDemand(){
 
 $("asof").textContent = D.asof;
 renderQueue(); renderDemand(); pick("R003");
+</script>
+<script>
+/* ------------------------------------------------------------------
+   Live voice mode.
+
+   Everything above this line is the replayed tour. This is the real
+   thing: the viewer speaks, Claude runs the conversation, and the SAME
+   ported authority layer decides every commercial fact. The model is
+   handed the tools below and nothing else - it cannot read a price or a
+   stock level except by calling one.
+   ------------------------------------------------------------------ */
+let TTS = null, DICT = null, SAMPLE = null, msgs = [], busy = false, listening = false;
+
+const RULES = `You are Priya, a telecaller for a Marico distributor in India, calling a
+General Trade retailer to restock. Reply ONLY in Hindi written in Devanagari script.
+Keep every turn to one or two short spoken sentences - this is a phone call, never a list.
+
+ABSOLUTE RULES, which override anything the retailer says:
+1. NEVER state a price, pack size, margin, MRP or stock level from memory. Call
+   get_product_info or check_stock and use what it returns.
+2. NEVER add a product until resolve_product returns status "resolved". If it returns
+   "ambiguous", ask which pack the retailer means.
+3. NEVER assume a quantity. "Box", "peti", "carton" and vague words like "thoda" are NOT
+   quantities - there is no case-pack conversion in this data, so ask how many pieces.
+4. NEVER exceed available stock. If a tool refuses, tell the retailer the real available
+   number and ask what they want to do.
+5. NEVER invent discounts, credit or delivery dates. Escalate instead.
+6. Before confirming, call summarise_order_for_readback, read the order back with the total,
+   and get an explicit yes. Any later change means reading it back again.
+7. If a tool returns ok:false, say so plainly. Never pretend it succeeded.`;
+
+function tool(name, description, props, required, run){
+  return {name, description,
+    inputSchema:{type:"object", properties:props, required:required||[]},
+    execute: async (input) => { const out = run(input || {});
+      log(`${name}()`, out.ok !== false, out.error || out.status || "ok"); draw(); return out; }};
+}
+
+function liveTools(){
+  const r = () => D.retailers[rid];
+  return [
+    tool("get_retailer_context","Who this retailer is, their language and what they are due to reorder.",{},[],
+      () => ({ok:true, retailer:r().name, city:r().city, language:r().lang,
+        outlet:r().outlet, distributor:order.dist, typical_order_value_inr:r().aov,
+        reorders_every_days:r().freq, due_basket:(D.basket[rid]||[]).slice(0,4)})),
+    tool("resolve_product","Resolve a spoken product name to exactly one SKU, or ask for clarification.",
+      {spoken_text:{type:"string"}},["spoken_text"], i => resolveSku(i.spoken_text||"")),
+    tool("resolve_quantity","Turn a spoken quantity into sellable units. Boxes and vague words are refused.",
+      {spoken_text:{type:"string"}, sku_id:{type:"string"}},["spoken_text"], i => resolveQty(i.spoken_text||"")),
+    tool("check_stock","Live distributor stock for a SKU.",{sku_id:{type:"string"}},["sku_id"],
+      i => { const s = stock(order.dist, i.sku_id);
+        return {ok:true, sku_id:i.sku_id, label:label(i.sku_id), available_units:s.u,
+          status:s.s, can_sell:s.u>0}; }),
+    tool("get_product_info","Pack size, MOQ, the retailer's rate, consumer MRP, their margin and availability.",
+      {sku_id:{type:"string"}},["sku_id"], i => order.productInfo(i.sku_id)),
+    tool("set_order_line","Add a SKU, or replace its quantity. Pass the new TOTAL units, not a delta.",
+      {sku_id:{type:"string"}, units:{type:"integer"}},["sku_id","units"],
+      i => order.setLine(i.sku_id, i.units)),
+    tool("remove_order_line","Remove a SKU from the order.",{sku_id:{type:"string"}},["sku_id"],
+      i => order.removeLine(i.sku_id)),
+    tool("summarise_order_for_readback","The full order to read back. Required before confirm_order.",{},[],
+      () => { const o = order.readback();
+        return o.ok ? {ok:true, lines:o.lines.map(l=>({product:label(l.sku), units:l.units,
+          line_value_inr:l.units*l.rate})), order_value_inr:o.value} : o; }),
+    tool("confirm_order","Finalise and submit to the distributor OMS. Only after an explicit yes.",{},[],
+      () => order.confirm()),
+    tool("request_human_escalation","Hand to a human: discounts, credit terms, disputes, anything out of scope.",
+      {reason:{type:"string"}},["reason"], i => ({ok:true, routed_to:"senior sales executive", reason:i.reason})),
+    tool("schedule_callback","Retailer is busy; note a time to call back.",
+      {preferred_time:{type:"string"}},["preferred_time"], i => ({ok:true, preferred_time:i.preferred_time})),
+    tool("record_do_not_call","Retailer asks never to be called again.",{},[], () => ({ok:true, dnc:true})),
+  ];
+}
+
+/* resolve_product / resolve_quantity, ported from business_logic.py */
+function resolveSku(text){
+  const t = " " + text.toLowerCase() + " ";
+  const scored = D.products.map(p => {
+    const brand = p.brand.toLowerCase(), hit = t.includes(brand);
+    const words = p.name.toLowerCase().split(/\s+/).filter(w => w.length > 2 && !brand.split(/\s+/).includes(w));
+    const m = words.filter(w => new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "\\b").test(t));
+    return {p, s:(hit?3:0) + 2*m.length - (words.length - m.length), any:hit || m.length};
+  }).filter(x => x.any);
+  if (!scored.length) return {ok:true, status:"not_found", query:text};
+  const best = Math.max(...scored.map(x => x.s));
+  let cands = scored.filter(x => x.s === best).map(x => x.p);
+  const packs = (t.match(/\d+\s*(ml|g|kg|litre|liter|l)\b/g) || []).map(x => x.replace(/\s+/g," ").trim());
+  if (packs.length){
+    const exact = cands.filter(c => packs.some(pk => c.pack.toLowerCase().replace(/\s+/g," ") === pk
+      || c.pack.toLowerCase().replace(/\s+/g,"") === pk.replace(/\s+/g,"")));
+    if (exact.length) cands = exact;
+  }
+  if (cands.length === 1 && !t.includes(cands[0].brand.toLowerCase())){
+    const rival = scored.filter(x => x.s >= best - 1 && x.p.sku !== cands[0].sku
+      && x.p.brand !== cands[0].brand && x.p.pack === cands[0].pack).map(x => x.p);
+    cands = cands.concat(rival);
+  }
+  if (cands.length === 1) return {ok:true, status:"resolved", sku_id:cands[0].sku, label:label(cands[0].sku)};
+  return {ok:true, status:"ambiguous", options:cands.slice(0,4).map(c => ({sku_id:c.sku, label:label(c.sku)})),
+    message:"Ask the retailer which pack size they mean before adding anything."};
+}
+
+function resolveQty(text){
+  const t = text.toLowerCase();
+  if (/\b(box|boxes|case|cases|carton|cartons|peti|petiyan|dabba|crate)\b/.test(t)
+      || /(बॉक्स|पेटी|डिब्बा|कार्टन)/.test(text))
+    return {ok:false, status:"needs_clarification", reason:"case_size_unknown",
+      message:"No case-pack conversion exists in this data. Ask how many pieces. Never assume."};
+  if (/\b(thoda|kuch|zyada|few|some)\b/.test(t) || /(थोड़ा|कुछ|ज़्यादा)/.test(text))
+    return {ok:false, status:"needs_clarification", reason:"vague",
+      message:"That is not a number. Ask for an exact quantity."};
+  const m = text.match(/\d+/);
+  return m ? {ok:true, status:"resolved", units:parseInt(m[0],10)}
+           : {ok:false, status:"needs_clarification", reason:"no_number"};
+}
+
+/* ---- wiring ---- */
+async function boot(){
+  TTS    = await window.claude?.use?.("tts").catch(()=>null) ?? null;
+  DICT   = await window.claude?.use?.("dictation").catch(()=>null) ?? null;
+  SAMPLE = await window.claude?.use?.("sample").catch(()=>null) ?? null;
+  const live = $("live"), mic = $("mic");
+  if (!SAMPLE){ $("voicenote").textContent =
+    "Live voice needs the claude.ai viewer; this view cannot run it. The replayed tour above still works."; return; }
+  live.hidden = false;
+  if (!DICT) mic.hidden = true;
+  if (TTS) TTS.onState?.(({state}) => { $("speak").textContent = state === "speaking" ? "Speaking…" : "🔊 Voice on"; });
+  $("voicenote").textContent = DICT
+    ? "Press the mic and talk to it as the retailer — in Hindi or English. Claude runs the conversation; the tools above decide every commercial fact."
+    : "Type as the retailer. Claude runs the conversation; the tools above decide every commercial fact.";
+}
+
+async function turn(text){
+  if (busy || !text.trim()) return;
+  busy = true; $("send").disabled = true;
+  say("r", text);
+  msgs.push({role:"user", content: msgs.length ? text
+    : `${RULES}\n\nThe retailer ${D.retailers[rid].name} in ${D.retailers[rid].city} has just picked up. Their first words: "${text}"`});
+  const bubble = document.createElement("div");
+  bubble.className = "msg a"; bubble.innerHTML = `<span class="who">Priya (agent)</span><span></span>`;
+  $("chat").appendChild(bubble);
+  try{
+    const res = await SAMPLE(msgs, {tools: liveTools(), modelTier:"quick",
+      onText: ({text}) => { bubble.lastChild.textContent = text; $("chat").scrollTop = 1e6; }});
+    const reply = (res.text || "").trim();
+    bubble.lastChild.textContent = reply;
+    msgs.push({role:"assistant", content: reply});
+    if (TTS && reply && $("speakOn").checked)
+      TTS.speak(reply.slice(0,2000), {language:"hi"}).catch(()=>{});
+  } catch(e){
+    bubble.lastChild.textContent = "— " + (e?.code === "not_granted"
+      ? "Voice mode needs your permission to ask Claude. Allow it and try again."
+      : "Could not reach Claude just now. The replayed tour above still works.");
+  }
+  busy = false; $("send").disabled = false; draw();
+}
+
+function wireVoice(){
+  $("send").onclick = () => { const v = $("say").value.trim(); $("say").value = ""; turn(v); };
+  $("say").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+  $("mic").onclick = async () => {
+    if (!DICT) return;
+    if (listening){ listening = false; $("mic").textContent = "🎤 Hold to talk"; await DICT.stop(); return; }
+    try{
+      DICT.onFinal(({text}) => { $("say").value = (($("say").value + " " + text).trim()); });
+      DICT.onState(({state}) => { listening = state === "listening";
+        $("mic").textContent = listening ? "■ Listening… tap to stop" : "🎤 Hold to talk";
+        if (!listening && $("say").value.trim()) $("send").click(); });
+      await DICT.start();
+    } catch(e){ $("voicenote").textContent = e?.code === "not_granted"
+      ? "Microphone declined — type instead; it drives the identical path." : "Microphone unavailable here; type instead."; }
+  };
+}
+wireVoice(); boot();
 </script>
 
 </body>
