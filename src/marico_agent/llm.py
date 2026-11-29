@@ -145,6 +145,12 @@ def _with_hard_timeout(fn, seconds: float):
             f"no response within {seconds:g}s") from None
 
 
+def _is_malformed_tool_call(exc: Exception) -> bool:
+    """A 400 caused by the MODEL inventing a tool name, not by a bad request."""
+    t = str(exc)[:400].lower()
+    return "tool_use_failed" in t or "tool call validation failed" in t
+
+
 def _is_timeout(exc: Exception) -> bool:
     """Vendor SDKs raise different timeout types; match on name and text."""
     if isinstance(exc, HardTimeout):
@@ -489,6 +495,16 @@ class GroqProvider:
                     if status in FAILOVER_STATUS:
                         _mark_dead(model)
                         self.incidents.append(f"{model} HTTP {status}: unusable")
+                        break
+                    if _is_malformed_tool_call(e):
+                        # The model emitted a tool name that is not in the
+                        # request (observed from gpt-oss-20b:
+                        # "resolve_product<|channel|>commentary"). That is the
+                        # model failing, not our request being wrong, so it is
+                        # a reason to use a different model rather than to
+                        # drop a live call with a 400.
+                        self.incidents.append(
+                            f"{model}: malformed tool call, failing over")
                         break
                     if status not in RETRYABLE_STATUS:
                         raise
