@@ -67,8 +67,13 @@ stats.forEach(([n,l],i)=>{
   T(s,n,{x:x+0.22,y:5.0,w:2.3,h:0.52,fontSize:25,bold:true,color:GOLD});
   T(s,l,{x:x+0.22,y:5.54,w:2.3,h:0.45,fontSize:10.5,color:MUTED});
 });
-T(s,"Anurag Dhiman  ·  Marico x IIT Madras Build Challenge  ·  github.com/Anurag9Dhiman/Case-Study",
-  {x:0.8,y:6.35,w:11,h:0.3,fontSize:11,color:MUTED});
+T(s,[{text:"Live demo  ",options:{bold:true,color:GOLD}},
+      {text:"claude.ai/artifact/Q5xvHtNzqm74SxAhsdW1WL",options:{color:PALE}},
+      {text:"      Code  ",options:{bold:true,color:GOLD}},
+      {text:"github.com/Anurag9Dhiman/Case-Study",options:{color:PALE}}],
+  {x:0.8,y:6.18,w:11,h:0.3,fontSize:11});
+T(s,"Anurag Dhiman  ·  Marico x IIT Madras Build Challenge",
+  {x:0.8,y:6.5,w:11,h:0.3,fontSize:10.5,color:MUTED});
 s.addNotes("Thesis: reliability is the product. A prompt-only agent sells out-of-stock goods live on a demo call. Ours structurally cannot.");
 
 /* ===================== 2. THE DATA ===================== */

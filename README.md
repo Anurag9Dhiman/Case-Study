@@ -12,6 +12,10 @@ by **Anurag Dhiman**.
 
 ## Try it without installing anything
 
+**Hosted, nothing to install:** <https://claude.ai/artifact/Q5xvHtNzqm74SxAhsdW1WL>
+
+Or run the same page from this repo:
+
 ```bash
 ./demo.sh          # opens demo/index.html in your browser
 ```
@@ -39,8 +43,11 @@ retailer and try to make it sell you something the distributor does not have.
 
 | Deliverable | Where |
 |---|---|
-| **Solution presentation** (architecture, stack, integrations + scalability) | [docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf](docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf) · [.pptx](docs/Anurag_Dhiman_Marico_AI_Telecalling.pptx) |
-| **Click-through demo** (no setup) | [demo/index.html](demo/index.html) — or `./demo.sh` |
+| **Solution presentation** (max 5 slides: architecture, stack, integrations) | [docs/01_Solution_Presentation_Anurag_Dhiman.pdf](docs/01_Solution_Presentation_Anurag_Dhiman.pdf) |
+| **Scalability approach** (3 slides: pilot to 5 lakh retailers) | [docs/02_Scalability_Approach_Anurag_Dhiman.pdf](docs/02_Scalability_Approach_Anurag_Dhiman.pdf) |
+| Combined deck, editable source | [.pdf](docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf) · [.pptx](docs/Anurag_Dhiman_Marico_AI_Telecalling.pptx) |
+| **Live demo** (hosted, no setup) | <https://claude.ai/artifact/Q5xvHtNzqm74SxAhsdW1WL> |
+| **Click-through demo** (offline copy) | [demo/index.html](demo/index.html) — or `./demo.sh` |
 | **Working prototype** | `app/` (voice console) + `src/marico_agent/` — [quick start](#quick-start) |
 | **Required capabilities, traced to code and tests** | [docs/CAPABILITIES.md](docs/CAPABILITIES.md) |
 | **Validation record** (what was verified, and what was not) | [docs/VALIDATION.md](docs/VALIDATION.md) |

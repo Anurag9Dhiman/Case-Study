@@ -1,0 +1,23 @@
+MARICO x IIT MADRAS - AI-POWERED GENERAL TRADE TELECALLING
+Anurag Dhiman
+
+LIVE DEMO (nothing to install, opens in a browser)
+  https://claude.ai/artifact/Q5xvHtNzqm74SxAhsdW1WL
+  Press the mic and talk to the agent as a retailer. It speaks Hindi and
+  is given twelve deterministic tools and nothing else - it cannot quote a
+  price or a stock level without calling one. Try to make it sell you
+  something the distributor does not have.
+
+GITHUB REPOSITORY (working prototype and source code)
+  https://github.com/Anurag9Dhiman/Case-Study
+  Two commands, no API key, about thirty seconds:
+      python3 tests/test_guardrails.py    - 23 commercial invariants
+      python3 tests/test_properties.py    - 50,000 hostile tool calls
+
+SLIDES (in this folder)
+  01_Solution_Presentation_Anurag_Dhiman.pdf   5 slides - architecture, stack, integrations
+  02_Scalability_Approach_Anurag_Dhiman.pdf    3 slides - pilot to 5 lakh retailers
+
+WHAT WAS AND WAS NOT VERIFIED
+  docs/VALIDATION.md in the repository records exactly which scenarios were
+  run end to end against a live model, and which were not.
