@@ -18,6 +18,7 @@ live in the tool layer and not in one vendor's prompt-following behaviour.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import os
 import random
@@ -53,6 +54,34 @@ BACKOFF_BASE_S = 0.8
 # minute per turn on the real 17-tool payload, with nothing in the loop to
 # stop it. Raise MARICO_LLM_TIMEOUT_S for batch or evaluation runs.
 REQUEST_TIMEOUT_S = float(os.getenv("MARICO_LLM_TIMEOUT_S", "20"))
+# A per-request timeout bounds one call; it does NOT bound the chain. With 8
+# models x 3 attempts that is up to 8 minutes for a single turn - which is how
+# the live scenario suite came to stall for minutes on one scenario. So a
+# logical turn also carries a total deadline, after which we stop walking the
+# chain and report honestly rather than make the retailer wait.
+TURN_DEADLINE_S = float(os.getenv("MARICO_LLM_TURN_DEADLINE_S", "45"))
+
+# Models known to be exhausted (429) or absent (404) are parked and skipped.
+# Without this, every new CallSession re-probes the same dead models from the
+# top of the chain, paying the full timeout each time. Process-wide on
+# purpose: quota is an account-level fact, not a per-call one.
+_DEAD_UNTIL: dict[str, float] = {}
+DEAD_MODEL_COOLDOWN_S = float(os.getenv("MARICO_DEAD_MODEL_COOLDOWN_S", "900"))
+
+
+def _mark_dead(model: str, seconds: float | None = None) -> None:
+    _DEAD_UNTIL[model] = time.time() + (
+        DEAD_MODEL_COOLDOWN_S if seconds is None else seconds)
+
+
+def _is_dead(model: str) -> bool:
+    until = _DEAD_UNTIL.get(model)
+    if until is None:
+        return False
+    if time.time() >= until:
+        del _DEAD_UNTIL[model]
+        return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -88,8 +117,38 @@ class Provider(Protocol):
     def tool_results(self, pairs: list[tuple[ToolCall, dict]]) -> None: ...
 
 
+# One shared pool. Vendor SDKs do their own internal retrying and do not
+# always honour their own timeout setting - the Gemini SDK sat on a single
+# call for many minutes during the live scenario suite, so the per-attempt
+# deadline below never got a chance to run. The only bound we can trust is
+# our own wall clock, so every vendor call goes through here.
+#
+# An abandoned call's thread keeps running until the SDK gives up; we simply
+# stop waiting for it. That is the right trade on a phone call, and the pool
+# is bounded so a storm of slow calls cannot grow without limit.
+_POOL = concurrent.futures.ThreadPoolExecutor(
+    max_workers=int(os.getenv("MARICO_LLM_POOL", "8")),
+    thread_name_prefix="llm")
+
+
+class HardTimeout(TimeoutError):
+    """Our own wall-clock timeout, independent of any vendor SDK."""
+
+
+def _with_hard_timeout(fn, seconds: float):
+    fut = _POOL.submit(fn)
+    try:
+        return fut.result(timeout=seconds)
+    except concurrent.futures.TimeoutError:
+        fut.cancel()
+        raise HardTimeout(
+            f"no response within {seconds:g}s") from None
+
+
 def _is_timeout(exc: Exception) -> bool:
     """Vendor SDKs raise different timeout types; match on name and text."""
+    if isinstance(exc, HardTimeout):
+        return True
     name = type(exc).__name__.lower()
     if "timeout" in name or "deadline" in name:
         return True
@@ -203,11 +262,22 @@ class GeminiProvider:
     def _generate(self):
         """One logical request: retry, then fail over, then give up loudly."""
         last: Exception | None = None
+        deadline = time.time() + TURN_DEADLINE_S
         for model in self._chain:
+            if _is_dead(model):
+                continue
             for attempt in range(MAX_ATTEMPTS_PER_MODEL):
+                if time.time() >= deadline:
+                    self.incidents.append(
+                        "turn deadline " + str(TURN_DEADLINE_S) + "s exceeded at " + model)
+                    raise TimeoutError(
+                        "No Gemini model answered within "
+                        + str(TURN_DEADLINE_S) + "s (chain: " + str(self._chain) + ")")
                 try:
-                    r = self._client.models.generate_content(
-                        model=model, contents=self._contents, config=self._cfg)
+                    r = _with_hard_timeout(
+                        lambda m=model: self._client.models.generate_content(
+                            model=m, contents=self._contents, config=self._cfg),
+                        REQUEST_TIMEOUT_S)
                     if model != self.active_model:
                         self.incidents.append(
                             f"failover: {self.active_model} -> {model}")
@@ -221,6 +291,7 @@ class GeminiProvider:
                         break
                     status = self._status_of(e)
                     if status in FAILOVER_STATUS:
+                        _mark_dead(model)
                         self.incidents.append(f"{model} HTTP {status}: unusable")
                         break                      # next model in the chain
                     if status not in RETRYABLE_STATUS:
@@ -383,14 +454,25 @@ class GroqProvider:
 
     def _create(self):
         last: Exception | None = None
+        deadline = time.time() + TURN_DEADLINE_S
         for model in self._chain:
+            if _is_dead(model):
+                continue
             for attempt in range(MAX_ATTEMPTS_PER_MODEL):
+                if time.time() >= deadline:
+                    self.incidents.append(
+                        "turn deadline " + str(TURN_DEADLINE_S) + "s exceeded at " + model)
+                    raise TimeoutError(
+                        "No Groq model answered within "
+                        + str(TURN_DEADLINE_S) + "s (chain: " + str(self._chain) + ")")
                 try:
                     kw: dict = dict(model=model, messages=self._messages,
                                     tools=self._tools, max_tokens=MAX_TOKENS)
                     if model.startswith("openai/gpt-oss"):
                         kw["reasoning_effort"] = self.effort
-                    r = self._client.chat.completions.create(**kw)
+                    r = _with_hard_timeout(
+                        lambda: self._client.chat.completions.create(**kw),
+                        REQUEST_TIMEOUT_S)
                     if model != self.active_model:
                         self.incidents.append(
                             f"failover: {self.active_model} -> {model}")
@@ -405,6 +487,7 @@ class GroqProvider:
                         break
                     status = self._status_of(e)
                     if status in FAILOVER_STATUS:
+                        _mark_dead(model)
                         self.incidents.append(f"{model} HTTP {status}: unusable")
                         break
                     if status not in RETRYABLE_STATUS:

@@ -200,6 +200,31 @@ check("GUARD", "Conversational small numbers are not false positives",
       _chat == [], f"findings={len(_chat)}")
 
 
+# -- SKU resolution: specific phrases resolve, vague ones ask ---------------
+# Regression for a live-suite failure: "coconut" was excluded from scoring,
+# so "Parachute coconut oil 200 ml" stayed permanently ambiguous against the
+# other two Parachute 200 ml SKUs and the agent escalated an ordinary order.
+_RES = [
+    ("Parachute coconut oil 200 ml", "resolved", "P002"),
+    ("Saffola Gold 5 litre",         "resolved", "P007"),
+    ("Saffola Gold 1 litre",         "resolved", "P006"),
+    ("Parachute Advansed Jasmine 200 ml", "resolved", "P004"),
+    ("Nihar coconut oil 500 ml",     "resolved", "P018"),
+    ("parachute 200ml",              "ambiguous", None),   # genuinely ambiguous
+    ("coconut oil 200 ml",           "ambiguous", None),   # two brands, same pack
+    ("small bottle parachute",       "ambiguous", None),   # CS12
+    ("xyz",                          "not_found", None),
+]
+_res_bad = []
+for _q, _exp, _sku in _RES:
+    _o = BL.resolve_sku(REPO, _q)
+    if _o["status"] != _exp or (_sku and _o.get("sku_id") != _sku):
+        _res_bad.append(f"{_q!r}->{_o['status']}/{_o.get('sku_id')}")
+check("GUARD", "SKU resolver: specific resolves, vague asks, never guesses",
+      not _res_bad, f"{len(_RES) - len(_res_bad)}/{len(_RES)}"
+      + (f" bad={_res_bad}" if _res_bad else ""))
+
+
 # --------------------------------------------------------------------------
 if __name__ == "__main__":
     width = max(len(n) for _, n, _, _ in RESULTS) + 2

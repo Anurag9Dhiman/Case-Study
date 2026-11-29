@@ -243,16 +243,30 @@ def resolve_sku(repo: Repo, text: str, retailer_id: str | None = None) -> dict:
     t = text.lower().strip()
     prods = repo.products.copy()
 
+    # Score by how well the product's own name is covered by what was said,
+    # and penalise name words the retailer did NOT say.
+    #
+    # The previous version excluded "coconut" from matching, on the theory
+    # that it is too common to be distinctive. That made
+    # "Parachute coconut oil 200 ml" permanently ambiguous between P002
+    # (Parachute Coconut Oil), P004 (Advansed Jasmine) and P005 (Aloe Vera) -
+    # all Parachute, all 200 ml, all scoring on brand alone. The agent asked
+    # for clarification, got it, still could not resolve, and escalated a
+    # perfectly ordinary order. Found by running the live scenario suite.
+    #
+    # Commonness is handled by the missing-word penalty instead: a word only
+    # helps the product whose name contains it, and a product is penalised
+    # for name words that were not spoken.
     scored = []
     for _, p in prods.iterrows():
-        s = 0
-        if p.Brand.lower() in t:
-            s += 3
-        # match distinctive words from the product name (Advansed, Aloe, Oats, Gold...)
-        for w in str(p.Product_Name).lower().split():
-            if len(w) > 3 and w not in ("coconut", "naturals") and w in t:
-                s += 2
-        if s:
+        brand = str(p.Brand).lower()
+        brand_hit = brand in t
+        name_words = {w for w in str(p.Product_Name).lower().split()
+                      if len(w) > 2 and w not in brand.split()}
+        matched = {w for w in name_words if re.search(rf"\b{re.escape(w)}\b", t)}
+        missing = name_words - matched
+        s = (3 if brand_hit else 0) + 2 * len(matched) - len(missing)
+        if brand_hit or matched:
             scored.append((s, p))
     if not scored:
         return {"status": "not_found", "query": text,
@@ -261,14 +275,16 @@ def resolve_sku(repo: Repo, text: str, retailer_id: str | None = None) -> dict:
     best = max(s for s, _ in scored)
     cands = [p for s, p in scored if s == best]
 
+
+
     # Narrow by an explicitly spoken pack size.
     packs = _pack_tokens(t)
     if packs:
         exact = [p for p in cands if str(p.Pack_Size).lower() in packs]
-        if len(exact) == 1:
-            return {"status": "resolved", "sku_id": exact[0].SKU_ID,
-                    "label": f"{exact[0].Product_Name} {exact[0].Pack_Size}"}
         if exact:
+            # Narrow, but do NOT return here: the cross-brand safety check
+            # below still has to run. Returning early from this branch is what
+            # let "coconut oil 200 ml" silently resolve to Parachute.
             cands = exact
 
     # Vague size words ("small bottle") narrow but must NOT auto-pick (CS12).
@@ -278,6 +294,20 @@ def resolve_sku(repo: Repo, text: str, retailer_id: str | None = None) -> dict:
             if narrowed:
                 cands = narrowed
             break
+
+    # Safety, applied after narrowing: if a close scorer is a DIFFERENT brand
+    # and fits the same spoken pack size, this is a real ambiguity, not a
+    # resolution. "coconut oil 200 ml" must ask Parachute or Nihar rather
+    # than silently pick the market leader.
+    if len(cands) == 1 and not str(cands[0].Brand).lower() in t:
+        same_pack = str(cands[0].Pack_Size).lower()
+        rival = [p for sc, p in scored
+                 if sc >= best - 1
+                 and p.SKU_ID != cands[0].SKU_ID
+                 and str(p.Brand).lower() != str(cands[0].Brand).lower()
+                 and str(p.Pack_Size).lower() == same_pack]
+        if rival:
+            cands = cands + rival
 
     if len(cands) == 1:
         return {"status": "resolved", "sku_id": cands[0].SKU_ID,
