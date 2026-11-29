@@ -120,7 +120,7 @@ s.addShape(pres.ShapeType.rect,{x:1.5,y:4.86,w:10.3,h:0.035,fill:{color:GOLD},ob
 T(s,"AUTHORITY BOUNDARY  -  no commercial fact crosses upward unverified",
   {x:1.5,y:4.93,w:10.3,h:0.3,fontSize:10,bold:true,color:GOLD,align:"center"});
 band(5.3,0.86,"1A4D3E","b4");
-T(s,"DETERMINISTIC TOOL LAYER  ·  16 tools",{x:1.8,y:5.44,w:5.4,h:0.36,fontSize:12.5,bold:true,color:W});
+T(s,"DETERMINISTIC TOOL LAYER  ·  17 tools",{x:1.8,y:5.44,w:5.4,h:0.36,fontSize:12.5,bold:true,color:W});
 T(s,"resolve_sku · resolve_quantity · check_stock · set_order_line · confirm_order",
   {x:5.9,y:5.78,w:5.7,h:0.3,fontSize:9.5,color:PALE,align:"right"});
 const feet=[["Decision engine","priority · basket · cross-sell"],

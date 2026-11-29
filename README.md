@@ -77,7 +77,7 @@ merely demo well.
         │ text
    ┌────▼──────────────────────────────┐
    │ Conversation layer (swappable)    │  language, empathy, negotiation, read-back
-   │ Gemini 3.5 Flash │ Claude Sonnet  │  16 tools · retry + model failover
+   │ Gemini 3.5 Flash │ Claude Sonnet  │  17 tools · retry + model failover
    └────┬──────────────────────────────┘
         │ tool calls only
    ┌────▼──────────────────────────────┐
