@@ -169,6 +169,12 @@ errors are classified rather than blanket-retried:
 - **500 / 502 / 503 / 504** → transient load shedding; short jittered backoff,
   then fail over.
 - **400 / 401 / 403** → our bug or a bad credential. Raised, never masked.
+- **Timeout (20 s default)** → a slow vendor is operationally identical to a
+  down one, so the request is abandoned and failed over. Found while
+  benchmarking Groq: a model that answers a toy prompt in 0.2 s took over a
+  minute per turn on the real payload, and nothing in the loop stopped it. A
+  live retailer will not hold the line. `MARICO_LLM_TIMEOUT_S` raises it for
+  batch or evaluation runs.
 
 During the live scenario run this layer absorbed **36 vendor incidents** —
 including two model-to-model failovers mid-call — and every scenario still

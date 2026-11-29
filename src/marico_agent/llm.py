@@ -46,6 +46,13 @@ FAILOVER_STATUS = {404, 429}
 # credential problem. Failing over would only hide it, so it is raised.
 MAX_ATTEMPTS_PER_MODEL = 3
 BACKOFF_BASE_S = 0.8
+# A live retailer will not hold the line. Any single model request that has
+# not returned by this point is treated as a failure and failed over, because
+# a slow vendor is operationally identical to a down one. Discovered while
+# benchmarking Groq: a model that answers a toy prompt in 0.2s took over a
+# minute per turn on the real 17-tool payload, with nothing in the loop to
+# stop it. Raise MARICO_LLM_TIMEOUT_S for batch or evaluation runs.
+REQUEST_TIMEOUT_S = float(os.getenv("MARICO_LLM_TIMEOUT_S", "20"))
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +86,15 @@ class Provider(Protocol):
     def user(self, text: str) -> None: ...
     def step(self) -> Step: ...
     def tool_results(self, pairs: list[tuple[ToolCall, dict]]) -> None: ...
+
+
+def _is_timeout(exc: Exception) -> bool:
+    """Vendor SDKs raise different timeout types; match on name and text."""
+    name = type(exc).__name__.lower()
+    if "timeout" in name or "deadline" in name:
+        return True
+    text = str(exc)[:160].lower()
+    return "timeout" in text or "timed out" in text or "deadline_exceeded" in text
 
 
 def _jsonable(obj: Any) -> Any:
@@ -164,7 +180,8 @@ class GeminiProvider:
         # not all served on v1, which fails with a confusing 404.
         self._client = genai.Client(
             api_key=api_key or os.environ.get("GEMINI_API_KEY"),
-            http_options={"api_version": "v1beta"})
+            http_options={"api_version": "v1beta",
+                          "timeout": int(REQUEST_TIMEOUT_S * 1000)})
         self._contents: list = []
         self._cfg = None
         # model -> chain, de-duplicated, primary first
@@ -198,6 +215,10 @@ class GeminiProvider:
                     return r
                 except Exception as e:  # noqa: BLE001 - vendor exceptions vary
                     last = e
+                    if _is_timeout(e):
+                        self.incidents.append(
+                            f"{model} timed out after {REQUEST_TIMEOUT_S:g}s")
+                        break
                     status = self._status_of(e)
                     if status in FAILOVER_STATUS:
                         self.incidents.append(f"{model} HTTP {status}: unusable")
@@ -333,7 +354,8 @@ class GroqProvider:
 
         self.model = model
         self.effort = effort
-        self._client = Groq(api_key=api_key or os.environ.get("GROQ_API_KEY"))
+        self._client = Groq(api_key=api_key or os.environ.get("GROQ_API_KEY"),
+                            timeout=REQUEST_TIMEOUT_S)
         self._messages: list[dict] = []
         self._tools: list[dict] = []
         self._chain = [model] + [m for m in self.FALLBACKS if m != model]
@@ -376,6 +398,11 @@ class GroqProvider:
                     return r
                 except Exception as e:  # noqa: BLE001
                     last = e
+                    if _is_timeout(e):
+                        # Too slow to be useful on a phone call. Next model.
+                        self.incidents.append(
+                            f"{model} timed out after {REQUEST_TIMEOUT_S:g}s")
+                        break
                     status = self._status_of(e)
                     if status in FAILOVER_STATUS:
                         self.incidents.append(f"{model} HTTP {status}: unusable")
