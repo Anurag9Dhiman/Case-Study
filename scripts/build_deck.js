@@ -112,7 +112,7 @@ T(s,"SPEECH LAYER  ·  STT / TTS",{x:1.8,y:3.09,w:4.5,h:0.36,fontSize:12.5,bold:
 T(s,"Web Speech API  ->  Sarvam AI / Deepgram / ElevenLabs",
   {x:6.6,y:3.11,w:5.0,h:0.33,fontSize:10.5,color:MUTED,align:"right"});
 band(3.81,0.86,"24413A","b3");
-T(s,"CONVERSATION LAYER  ·  Gemini  |  Claude",{x:1.8,y:4.06,w:5.4,h:0.36,fontSize:12.5,bold:true,color:W});
+T(s,"CONVERSATION LAYER  ·  Gemini | Groq | Claude",{x:1.8,y:4.06,w:5.6,h:0.36,fontSize:12.5,bold:true,color:W});
 T(s,"language, empathy, objections, read-back  ·  either vendor, one interface",
   {x:6.3,y:4.09,w:5.3,h:0.33,fontSize:10.5,color:PALE,align:"right"});
 // authority boundary
@@ -139,7 +139,7 @@ s = pres.addSlide({ masterName:"LIGHT", sectionTitle:"Solution" });
 s.addText("Technology stack and key integrations",{placeholder:"title"});
 const rows=[
  ["Voice I/O","Web Speech API (demo) -> Sarvam AI, Deepgram, ElevenLabs","Pluggable interface; Sarvam covers all 10 Indic languages in the data"],
- ["Language model","Gemini 3.5 Flash-Lite / 3.8 Flash  ·  Claude as failover","Two licensed platforms behind one interface; retry + model failover"],
+ ["Language model","Gemini 3.5 Flash  ·  Groq and Claude as failover","Three licensed platforms, one interface; model chosen on measured latency"],
  ["Conversation","17-tool loop + speech audit on every turn","Every number the agent says is checked against the tool result it came from"],
  ["Business logic","Deterministic Python decision engine","Commercial authority never sits in a prompt"],
  ["Data","Supplied workbook -> typed repository","One source of truth; as-of date pinned to the stock snapshot"],
@@ -155,7 +155,7 @@ rows.forEach(([a,b,c],i)=>{
   T(s,b,{x:3.1,y:y+0.11,w:4.3,h:0.52,fontSize:11,color:INK,lineSpacing:14});
   T(s,c,{x:7.6,y:y+0.11,w:5.1,h:0.52,fontSize:11,color:MUTED,lineSpacing:14});
 });
-T(s,"Licensed platforms: Google Gemini API and Anthropic Claude API.  Every layer is swappable without touching the business logic.",
+T(s,"Licensed platforms: Google Gemini, Groq and Anthropic Claude.  Every layer is swappable without touching the business logic.",
   {x:0.6,y:6.52,w:12.1,h:0.3,fontSize:10,italic:true,color:MID});
 s.addNotes("Run scripts/demand_report.py live if they ask - it prints the per-distributor reorder list. Be explicit that we do NOT extrapolate the 7.7 lakh to 5 lakh retailers; the claim is the mechanism, not the multiple. Emphasise swappability: the speech layer is behind one interface, so Sarvam replaces the browser API without touching logic.");
 

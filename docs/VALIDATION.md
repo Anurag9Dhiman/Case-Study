@@ -139,6 +139,36 @@ and every one came from a tool result rather than from the model. The refusal
 is also handled the way the brief asks: accepted immediately, with a callback
 offered instead of a second pitch.
 
+## 2c. A benchmark that measured the wrong thing
+
+Groq was added to this build expecting a large latency win, since on a phone
+call latency *is* the product. On a 2-tool toy prompt it delivered what Groq
+is known for — **0.20 s** per turn against Gemini's 2.73 s.
+
+Re-measured against the payload actually shipped (17 tool schemas plus the
+full system prompt), 2026-11-29:
+
+| Model | Opening turn | Order turn (3 model calls) |
+|---|---|---|
+| `qwen/qwen3.8-27b` | 40.1 s | 63.1 s |
+| `openai/gpt-oss-20b` | 1.15 s | 19.0 s |
+| `openai/gpt-oss-120b` | 1.19 s | 19.2 s |
+| **`gemini-3.5-flash`** | **3.0 s** | **1.5–4.4 s** |
+
+Groq reaches first token faster and is markedly slower once a turn needs
+several tool round-trips, which is most real turns. Gemini therefore remained
+primary, and the 0.20 s number was removed from the code comments rather than
+quoted in this submission.
+
+Reproduce with `scripts/latency_bench.py`, which times the **full agent turn**
+— model call, tool dispatch, and any follow-up model calls the tool results
+trigger — because that is what the retailer experiences, not the raw model
+round-trip.
+
+Groq is retained as a third provider: a separate quota is useful when the
+primary is metered, and Groq serves `whisper-large-v3`, the obvious production
+replacement for the browser speech API.
+
 ## 3. Reliability under real vendor failure — unplanned, and the most useful result
 
 The scenario run above was not performed under clean conditions. Measured on

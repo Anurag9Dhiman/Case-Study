@@ -103,20 +103,50 @@ gaps that the example tests could not see:
 
 ## Licensed LLM platform
 
-Two are wired up behind one interface (`src/marico_agent/llm.py`):
+Three are wired up behind one interface (`src/marico_agent/llm.py`):
 
 | | Platform | Default model | Role |
 |---|---|---|---|
 | Primary | **Google Gemini API** | `gemini-3.5-flash` | Conversation, tool calling |
+| Failover | **Groq** | `openai/gpt-oss-20b` | Separate quota; also serves `whisper-large-v3` for production STT |
 | Failover | **Anthropic Claude API** | `claude-sonnet-5-5` | Same suite, different vendor |
 
 ```bash
+MARICO_PROVIDER=groq      .venv/bin/python tests/run_scenarios.py
 MARICO_PROVIDER=anthropic .venv/bin/python tests/run_scenarios.py
 ```
 
 That switch changes no business logic, because there is none in the model. It is
 the clearest proof the authority boundary is real: if the guardrails held only
 because one vendor follows instructions well, swapping vendors would break them.
+
+### A benchmark that measured the wrong thing
+
+Groq was added expecting a large latency win — on a phone call, latency *is*
+the product. On a 2-tool toy prompt it delivered exactly what Groq is known
+for: **0.20 s** per turn. Against the real payload — 17 tool schemas plus the
+full system prompt — the result inverted:
+
+| Model | Opening turn | Order turn (3 model calls) |
+|---|---|---|
+| `qwen/qwen3.8-27b` | 40.1 s | 63.1 s |
+| `openai/gpt-oss-20b` | 1.15 s | 19.0 s |
+| `openai/gpt-oss-120b` | 1.19 s | 19.2 s |
+| **`gemini-3.5-flash`** | **3.0 s** | **1.5–4.4 s** |
+
+Groq reaches first token faster and is far slower once a turn needs several
+tool round-trips — which is most real turns. So Gemini stayed primary and the
+0.20 s figure was deleted rather than quoted.
+
+```bash
+.venv/bin/python scripts/latency_bench.py          # measure it yourself
+```
+
+The lesson is about benchmarking, not about Groq: a toy prompt was wrong by
+two orders of magnitude, and it was wrong in the flattering direction. Groq is
+kept as a third vendor because a separate quota is genuinely useful when the
+primary is metered — and because Groq also serves `whisper-large-v3`, the
+obvious production replacement for the browser speech API.
 
 ### Model capacity is treated as a routable resource
 

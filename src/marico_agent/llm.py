@@ -296,6 +296,153 @@ class GeminiProvider:
 
 
 # ---------------------------------------------------------------------------
+# Groq
+# ---------------------------------------------------------------------------
+class GroqProvider:
+    """Groq, via the official `groq` SDK (OpenAI-compatible schema).
+
+    Added expecting a latency win, kept for a different reason.
+
+    Groq's whole proposition is speed, and on a 2-tool toy prompt it
+    delivers: 0.20-0.79 s per turn. Against this agent's real payload - 17
+    tool schemas plus the full system prompt - it does not:
+
+        model                 opening turn   order turn (3 model calls)
+        qwen/qwen3.8-27b          40.1 s         63.1 s
+        openai/gpt-oss-20b         1.15 s        19.0 s
+        openai/gpt-oss-120b        1.19 s        19.2 s
+        gemini-3.5-flash           3.0 s          1.5-4.4 s
+
+    Quicker to first token, far slower once a turn needs several tool
+    round-trips - which is most real turns. Gemini therefore stays primary.
+
+    Groq is kept because a third vendor on a separate quota is worth having
+    when the primary is metered (and because Groq also serves
+    whisper-large-v3, the obvious production replacement for the browser
+    speech API). The lesson is about benchmarking, not about Groq: a toy
+    prompt measured the wrong thing by an order of magnitude.
+    """
+
+    name = "groq"
+
+    FALLBACKS = ("qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b")
+
+    def __init__(self, model: str, api_key: str | None = None,
+                 effort: str = "low"):
+        from groq import Groq
+
+        self.model = model
+        self.effort = effort
+        self._client = Groq(api_key=api_key or os.environ.get("GROQ_API_KEY"))
+        self._messages: list[dict] = []
+        self._tools: list[dict] = []
+        self._chain = [model] + [m for m in self.FALLBACKS if m != model]
+        self.active_model = model
+        self.incidents: list[str] = []
+
+    def begin(self, system: str, tools: list[dict]) -> None:
+        self._tools = [{"type": "function", "function": {
+            "name": t["name"], "description": t["description"],
+            "parameters": t["input_schema"]}} for t in tools]
+        self._messages = [{"role": "system", "content": system}]
+
+    def user(self, text: str) -> None:
+        self._messages.append({"role": "user", "content": text})
+
+    @staticmethod
+    def _status_of(exc: Exception) -> int | None:
+        code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+        if isinstance(code, int):
+            return code
+        for n in RETRYABLE_STATUS | FAILOVER_STATUS:
+            if str(n) in str(exc)[:80]:
+                return n
+        return None
+
+    def _create(self):
+        last: Exception | None = None
+        for model in self._chain:
+            for attempt in range(MAX_ATTEMPTS_PER_MODEL):
+                try:
+                    kw: dict = dict(model=model, messages=self._messages,
+                                    tools=self._tools, max_tokens=MAX_TOKENS)
+                    if model.startswith("openai/gpt-oss"):
+                        kw["reasoning_effort"] = self.effort
+                    r = self._client.chat.completions.create(**kw)
+                    if model != self.active_model:
+                        self.incidents.append(
+                            f"failover: {self.active_model} -> {model}")
+                        self.active_model = model
+                    return r
+                except Exception as e:  # noqa: BLE001
+                    last = e
+                    status = self._status_of(e)
+                    if status in FAILOVER_STATUS:
+                        self.incidents.append(f"{model} HTTP {status}: unusable")
+                        break
+                    if status not in RETRYABLE_STATUS:
+                        raise
+                    self.incidents.append(
+                        f"{model} HTTP {status} (attempt {attempt + 1})")
+                    if attempt < MAX_ATTEMPTS_PER_MODEL - 1:
+                        time.sleep(BACKOFF_BASE_S * (2 ** attempt)
+                                   + random.uniform(0, 0.4))
+        raise RuntimeError(
+            f"All Groq models in the failover chain are unavailable "
+            f"({self._chain}). Last error: {last}") from last
+
+    def step(self) -> Step:
+        before = len(self.incidents)
+        r = self._create()
+        msg = r.choices[0].message
+
+        s = Step()
+        if msg.content and msg.content.strip():
+            s.text.append(msg.content.strip())
+        tool_calls = list(msg.tool_calls or [])
+        for tc in tool_calls:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                # Malformed tool arguments are a refusal, not a crash. The
+                # tool layer will reject whatever this becomes.
+                args = {}
+                self.incidents.append(
+                    f"{self.active_model}: unparseable tool arguments for "
+                    f"{tc.function.name}")
+            if not isinstance(args, dict):
+                args = {}
+            s.tool_calls.append(ToolCall(id=tc.id, name=tc.function.name,
+                                         args=args))
+
+        assistant: dict = {"role": "assistant", "content": msg.content or ""}
+        if tool_calls:
+            assistant["tool_calls"] = [
+                {"id": tc.id, "type": "function",
+                 "function": {"name": tc.function.name,
+                              "arguments": tc.function.arguments}}
+                for tc in tool_calls]
+        self._messages.append(assistant)
+
+        u = getattr(r, "usage", None)
+        if u is not None:
+            s.usage = {
+                "input": getattr(u, "prompt_tokens", 0) or 0,
+                "output": getattr(u, "completion_tokens", 0) or 0,
+                "cache_read": 0, "cache_write": 0, "requests": 1,
+            }
+        s.incidents = self.incidents[before:]
+        return s
+
+    def tool_results(self, pairs: list[tuple[ToolCall, dict]]) -> None:
+        for call, out in pairs:
+            self._messages.append({
+                "role": "tool", "tool_call_id": call.id,
+                "content": json.dumps(out, default=str),
+            })
+
+
+# ---------------------------------------------------------------------------
 # Anthropic Claude
 # ---------------------------------------------------------------------------
 class ClaudeProvider:
@@ -371,8 +518,12 @@ def make_provider(provider: str | None = None, model: str | None = None) -> Prov
     from .config import ANTHROPIC_MODEL, EFFORT, GEMINI_MODEL, resolve_provider
 
     name = (provider or resolve_provider()).lower()
+    if name == "groq":
+        from .config import GROQ_MODEL
+        return GroqProvider(model or GROQ_MODEL, effort=EFFORT)
     if name == "gemini":
         return GeminiProvider(model or GEMINI_MODEL, thinking_level=EFFORT)
     if name in ("anthropic", "claude"):
         return ClaudeProvider(model or ANTHROPIC_MODEL, effort=EFFORT)
-    raise ValueError(f"Unknown LLM provider {name!r} (expected 'gemini' or 'anthropic')")
+    raise ValueError(
+        f"Unknown LLM provider {name!r} (expected 'groq', 'gemini' or 'anthropic')")

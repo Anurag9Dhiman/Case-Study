@@ -1,5 +1,6 @@
 anthropic>=0.40.0
 google-genai>=3.0          # Licensed LLM platform: Google Gemini API
+groq>=0.11                 # Licensed LLM platform: Groq (failover)
 pandas>=2.0
 openpyxl>=3.1
 fastapi>=0.110
