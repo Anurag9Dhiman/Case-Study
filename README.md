@@ -10,11 +10,29 @@ by **Anurag Dhiman**.
 
 ---
 
+## Try it without installing anything
+
+```bash
+./demo.sh          # opens demo/index.html in your browser
+```
+
+Or open [demo/index.html](demo/index.html) directly — no API key, no Python, no build.
+
+The deterministic authority layer is **ported into that page and runs live** against the real
+workbook data, so the refusals are genuinely computed rather than mocked. Six red buttons invite
+you to break it: order 500 units of a SKU with 91 in stock, order something out of stock, confirm
+without a read-back, edit a confirmed order, send `Infinity` as a quantity, order a SKU that does
+not exist. The spoken Hindi turns are replayed from a recorded call, and the page says so — a
+static page cannot hold an API key.
+
+---
+
 ## Submission contents
 
 | Deliverable | Where |
 |---|---|
 | **Solution presentation** (architecture, stack, integrations + scalability) | [docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf](docs/Anurag_Dhiman_Marico_AI_Telecalling.pdf) · [.pptx](docs/Anurag_Dhiman_Marico_AI_Telecalling.pptx) |
+| **Click-through demo** (no setup) | [demo/index.html](demo/index.html) — or `./demo.sh` |
 | **Working prototype** | `app/` (voice console) + `src/marico_agent/` — [quick start](#quick-start) |
 | **Required capabilities, traced to code and tests** | [docs/CAPABILITIES.md](docs/CAPABILITIES.md) |
 | **Validation record** (what was verified, and what was not) | [docs/VALIDATION.md](docs/VALIDATION.md) |

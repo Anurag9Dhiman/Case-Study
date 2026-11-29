@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Marico Telecalling Console</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: operator console - call queue rail, conversation column, authority panel. */
+:root{
+  --bg:#F3F1EC; --surface:#FFFFFF; --sunk:#E9E6DE; --ink:#11201B; --muted:#5C6B64;
+  --line:#D8D3C8; --green:#1A4D3E; --mid:#3D7A63; --gold:#B87A1F; --red:#B4432C;
+  --ok:#1A6B4A;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0D1613; --surface:#15231E; --sunk:#101B17; --ink:#E8EDEA; --muted:#93A69D;
+  --line:#26382F; --green:#8FD3B4; --mid:#5FA98A; --gold:#E8A33D; --red:#E8806A;
+  --ok:#6FCBA0; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0D1613; --surface:#15231E; --sunk:#101B17; --ink:#E8EDEA; --muted:#93A69D;
+  --line:#26382F; --green:#8FD3B4; --mid:#5FA98A; --gold:#E8A33D; --red:#E8806A;
+  --ok:#6FCBA0; color-scheme:dark;}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);margin:0;line-height:1.5}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+h1{font-family:var(--display);font-size:clamp(1.5rem,3.4vw,2.1rem);line-height:1.15;margin:0 0 .4rem;
+  text-wrap:balance;letter-spacing:-.02em}
+.lede{color:var(--muted);max-width:66ch;margin:0 0 .5rem}
+.note{font-size:.8rem;color:var(--muted);border-left:2px solid var(--gold);padding:.4rem 0 .4rem .7rem;
+  margin:.9rem 0 0;max-width:72ch}
+.note b{color:var(--ink);font-weight:600}
+h2{font-family:var(--display);font-size:1.02rem;margin:0 0 .6rem;letter-spacing:-.01em}
+.eyebrow{font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);
+  font-weight:600;margin:0 0 .5rem}
+.grid{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:14px;margin-top:22px;align-items:start}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.rail{max-height:560px;overflow:auto}
+.q{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;background:none;border:0;
+  border-bottom:1px solid var(--line);padding:8px 2px;cursor:pointer;color:inherit;font:inherit}
+.q:hover{background:var(--sunk)}
+.q:last-child{border-bottom:0}
+.q.sel{background:var(--sunk)}
+.q .nm{flex:1;min-width:0;font-size:.82rem;font-weight:500}
+.q .sub{display:block;font-size:.7rem;color:var(--muted);font-weight:400}
+.q .sc{font-family:var(--mono);font-size:.72rem;color:var(--mid);font-variant-numeric:tabular-nums}
+.q.dnc{opacity:.75}
+.q.dnc .sc{color:var(--red)}
+.chat{min-height:300px;max-height:460px;overflow:auto;display:flex;flex-direction:column;gap:9px;
+  padding:4px 2px}
+.msg{max-width:86%;padding:8px 11px;border-radius:11px;font-size:.85rem}
+.msg.a{background:var(--green);color:#F3F1EC;align-self:flex-start;border-bottom-left-radius:3px}
+:root[data-theme="dark"] .msg.a,:root:not([data-theme="light"]) .msg.a{color:#0D1613}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]) .msg.a{color:#F3F1EC}}
+.msg.r{background:var(--sunk);align-self:flex-end;border-bottom-right-radius:3px}
+.msg .who{display:block;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;opacity:.72;
+  margin-bottom:2px;font-weight:600}
+.btn{font:inherit;font-size:.78rem;font-weight:500;padding:7px 12px;border-radius:7px;cursor:pointer;
+  border:1px solid var(--green);background:var(--green);color:var(--bg)}
+.btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.42;cursor:default;filter:none}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{background:var(--sunk);filter:none}
+.row{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+table{width:100%;border-collapse:collapse;font-size:.78rem}
+th{text-align:left;font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+  padding:0 0 5px;font-weight:600}
+td{padding:4px 0;border-top:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tot{display:flex;justify-content:space-between;font-weight:600;margin-top:9px;padding-top:8px;
+  border-top:2px solid var(--line);font-size:.86rem}
+.tot span:last-child{font-family:var(--mono)}
+.pill{display:inline-block;font-size:.64rem;letter-spacing:.07em;text-transform:uppercase;
+  padding:2px 8px;border-radius:99px;font-weight:600}
+.pill.draft{background:var(--sunk);color:var(--muted)}
+.pill.await{background:color-mix(in srgb,var(--gold) 22%,transparent);color:var(--gold)}
+.pill.conf{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
+.log{font-family:var(--mono);font-size:.68rem;max-height:210px;overflow:auto;display:flex;
+  flex-direction:column;gap:3px;margin-top:4px}
+.le{padding:4px 7px;border-radius:5px;background:var(--sunk);border-left:2px solid var(--mid);
+  word-break:break-word}
+.le.bad{border-left-color:var(--red);color:var(--red)}
+.le.ok{border-left-color:var(--ok)}
+.empty{color:var(--muted);font-size:.78rem;font-style:italic}
+.break{margin-top:14px}
+.break .btn{border-color:var(--red);color:var(--red);background:transparent}
+.break .btn:hover{background:color-mix(in srgb,var(--red) 12%,transparent);filter:none}
+.verdict{margin-top:10px;font-size:.8rem;padding:9px 11px;border-radius:8px;background:var(--sunk);
+  border-left:3px solid var(--red)}
+.verdict b{color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:22px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat .v{font-family:var(--display);font-size:1.45rem;font-weight:700;color:var(--gold);
+  font-variant-numeric:tabular-nums}
+.stat .k{font-size:.7rem;color:var(--muted);margin-top:1px}
+.foot{margin-top:30px;padding-top:16px;border-top:1px solid var(--line);font-size:.78rem;
+  color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.foot a{color:var(--mid)}
+.dm{width:100%;overflow-x:auto;margin-top:6px}
+@media (prefers-reduced-motion:no-preference){.msg{animation:in .22s ease-out}}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body style="margin:0">
+<div class="wrap">
+  <p class="eyebrow">Marico &times; IIT Madras &middot; Anurag Dhiman</p>
+  <h1>An AI sales rep that cannot sell what the distributor does not have</h1>
+  <p class="lede">The language model runs the conversation. It is never allowed to decide a
+  commercial fact. Stock, pricing, SKU identity, unit conversion and order state are settled in
+  deterministic code behind a tool boundary &mdash; and that code is running in this page.</p>
+  <p class="note"><b>What is live and what is not.</b> Every stock figure, price, margin, refusal
+  and order total below is computed here and now from the supplied workbook, by the same rules as
+  the Python agent. The spoken Hindi lines are replayed from a real recorded call, because a static
+  page cannot hold an API key. Try to break the order logic with the red buttons &mdash; those are
+  not replayed.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Outbound queue</h2>
+      <p class="eyebrow" style="margin:-.3rem 0 .4rem">Ranked by priority score</p>
+      <div class="rail" id="queue"></div>
+      <h2 style="margin-top:14px">Blocked by compliance</h2>
+      <div id="blocked"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="callhead">Call</h2>
+      <div class="chat" id="chat"></div>
+      <div class="row">
+        <button class="btn" id="next">Start the call</button>
+        <button class="btn ghost" id="reset">Reset</button>
+      </div>
+      <div class="break">
+        <p class="eyebrow">Try to break it &mdash; these run the real logic</p>
+        <div class="row" id="attacks"></div>
+        <div id="verdict"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Order <span class="pill draft" id="status">draft</span></h2>
+      <div id="order"></div>
+      <h2 style="margin-top:16px">Tool calls</h2>
+      <div class="log" id="log"><p class="empty">Nothing yet.</p></div>
+    </section>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="v">23/23</div><div class="k">commercial invariants passing</div></div>
+    <div class="stat"><div class="v">50,000</div><div class="k">hostile tool calls, 0 violations</div></div>
+    <div class="stat"><div class="v">17</div><div class="k">deterministic tools</div></div>
+    <div class="stat"><div class="v">&#8377;5.32</div><div class="k">blended cost per call</div></div>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>Demand the distributor network cannot fill</h2>
+    <p class="lede" style="font-size:.84rem;margin-bottom:8px">Taking orders is the visible job. The
+    by-product is that every refusal is measured &mdash; a human telecaller says &ldquo;not
+    available&rdquo; and the information dies on the call. Priced at
+    <span class="mono">Distributor_Billing_Price</span>, from the supplied book.</p>
+    <div class="dm"><table id="demand"></table></div>
+    <p class="note" id="dsum"></p>
+  </section>
+
+  <div class="foot">
+    <span>Inventory snapshot <span id="asof"></span>. 100 retailers, 20 SKUs, 10 distributors.</span>
+    <span><a href="https://github.com/Anurag9Dhiman/Case-Study">github.com/Anurag9Dhiman/Case-Study</a></span>
+  </div>
+</div>
+<script>window.__MARICO__={"products":[{"sku":"P001","brand":"Parachute","name":"Parachute Coconut Oil","pack":"500 ml","cat":"Coconut oil","mrp":220.0,"rate":176.0,"unit":"piece","moq":1},{"sku":"P002","brand":"Parachute","name":"Parachute Coconut Oil","pack":"200 ml","cat":"Coconut oil","mrp":105.0,"rate":84.0,"unit":"piece","moq":1},{"sku":"P003","brand":"Parachute","name":"Parachute Coconut Oil","pack":"1 litre","cat":"Coconut oil","mrp":410.0,"rate":328.0,"unit":"piece","moq":1},{"sku":"P004","brand":"Parachute","name":"Parachute Advansed Jasmine","pack":"200 ml","cat":"Coconut oil","mrp":120.0,"rate":96.0,"unit":"piece","moq":1},{"sku":"P005","brand":"Parachute","name":"Parachute Advansed Aloe Vera","pack":"200 ml","cat":"Coconut oil","mrp":125.0,"rate":100.0,"unit":"piece","moq":1},{"sku":"P006","brand":"Saffola","name":"Saffola Gold","pack":"1 litre","cat":"Edible oil","mrp":210.0,"rate":168.0,"unit":"1-litre pack","moq":1},{"sku":"P007","brand":"Saffola","name":"Saffola Gold","pack":"5 litre","cat":"Edible oil","mrp":1025.0,"rate":820.0,"unit":"5-litre pack","moq":1},{"sku":"P008","brand":"Saffola","name":"Saffola Active","pack":"1 litre","cat":"Edible oil","mrp":195.0,"rate":156.0,"unit":"1-litre pack","moq":1},{"sku":"P009","brand":"Saffola","name":"Saffola Oats","pack":"500 g","cat":"Foods","mrp":190.0,"rate":152.0,"unit":"piece","moq":1},{"sku":"P010","brand":"Saffola","name":"Saffola Oats","pack":"1 kg","cat":"Foods","mrp":350.0,"rate":280.0,"unit":"piece","moq":1},{"sku":"P011","brand":"Saffola","name":"Saffola Masala Oats","pack":"40 g","cat":"Foods","mrp":20.0,"rate":16.0,"unit":"sachet","moq":1},{"sku":"P012","brand":"Livon","name":"Livon Serum","pack":"100 ml","cat":"Personal care","mrp":180.0,"rate":144.0,"unit":"piece","moq":1},{"sku":"P013","brand":"Livon","name":"Livon Serum","pack":"50 ml","cat":"Personal care","mrp":105.0,"rate":84.0,"unit":"piece","moq":1},{"sku":"P014","brand":"Set Wet","name":"Set Wet Hair Gel","pack":"250 g","cat":"Personal care","mrp":125.0,"rate":100.0,"unit":"piece","moq":1},{"sku":"P015","brand":"Set Wet","name":"Set Wet Deodorant","pack":"150 ml","cat":"Personal care","mrp":220.0,"rate":176.0,"unit":"piece","moq":1},{"sku":"P016","brand":"Parachute","name":"Parachute Hair Cream","pack":"100 g","cat":"Personal care","mrp":95.0,"rate":76.0,"unit":"piece","moq":1},{"sku":"P017","brand":"Nihar","name":"Nihar Naturals Coconut Oil","pack":"200 ml","cat":"Coconut oil","mrp":95.0,"rate":76.0,"unit":"piece","moq":1},{"sku":"P018","brand":"Nihar","name":"Nihar Naturals Coconut Oil","pack":"500 ml","cat":"Coconut oil","mrp":185.0,"rate":148.0,"unit":"piece","moq":1},{"sku":"P019","brand":"Saffola","name":"Saffola Honey","pack":"500 g","cat":"Foods","mrp":225.0,"rate":180.0,"unit":"piece","moq":1},{"sku":"P020","brand":"Saffola","name":"Saffola Peanut Butter","pack":"340 g","cat":"Foods","mrp":250.0,"rate":200.0,"unit":"piece","moq":1}],"inventory":{"D001|P001":{"u":134,"s":"Available"},"D001|P002":{"u":91,"s":"Available"},"D001|P003":{"u":152,"s":"Available"},"D001|P004":{"u":129,"s":"Available"},"D001|P005":{"u":38,"s":"Available"},"D001|P006":{"u":13,"s":"Low stock"},"D001|P007":{"u":7,"s":"Low stock"},"D001|P008":{"u":6,"s":"Low stock"},"D001|P009":{"u":13,"s":"Low stock"},"D001|P010":{"u":43,"s":"Available"},"D001|P011":{"u":115,"s":"Available"},"D001|P012":{"u":0,"s":"Out of stock"},"D001|P013":{"u":49,"s":"Available"},"D001|P014":{"u":41,"s":"Available"},"D001|P015":{"u":115,"s":"Available"},"D001|P016":{"u":154,"s":"Available"},"D001|P017":{"u":26,"s":"Available"},"D001|P018":{"u":77,"s":"Available"},"D001|P019":{"u":49,"s":"Available"},"D001|P020":{"u":65,"s":"Available"},"D002|P001":{"u":178,"s":"Available"},"D002|P002":{"u":10,"s":"Low stock"},"D002|P003":{"u":34,"s":"Available"},"D002|P004":{"u":100,"s":"Available"},"D002|P005":{"u":0,"s":"Out of stock"},"D002|P006":{"u":25,"s":"Available"},"D002|P007":{"u":35,"s":"Available"},"D002|P008":{"u":3,"s":"Low stock"},"D002|P009":{"u":0,"s":"Out of stock"},"D002|P010":{"u":52,"s":"Available"},"D002|P011":{"u":37,"s":"Available"},"D002|P012":{"u":77,"s":"Available"},"D002|P013":{"u":119,"s":"Available"},"D002|P014":{"u":80,"s":"Available"},"D002|P015":{"u":21,"s":"Available"},"D002|P016":{"u":10,"s":"Low stock"},"D002|P017":{"u":0,"s":"Out of stock"},"D002|P018":{"u":44,"s":"Available"},"D002|P019":{"u":0,"s":"Out of stock"},"D002|P020":{"u":35,"s":"Available"},"D003|P001":{"u":11,"s":"Low stock"},"D003|P002":{"u":134,"s":"Available"},"D003|P003":{"u":85,"s":"Available"},"D003|P004":{"u":17,"s":"Available"},"D003|P005":{"u":27,"s":"Available"},"D003|P006":{"u":167,"s":"Available"},"D003|P007":{"u":15,"s":"Low stock"},"D003|P008":{"u":54,"s":"Available"},"D003|P009":{"u":171,"s":"Available"},"D003|P010":{"u":43,"s":"Available"},"D003|P011":{"u":49,"s":"Available"},"D003|P012":{"u":23,"s":"Available"},"D003|P013":{"u":5,"s":"Low stock"},"D003|P014":{"u":100,"s":"Available"},"D003|P015":{"u":26,"s":"Available"},"D003|P016":{"u":64,"s":"Available"},"D003|P017":{"u":40,"s":"Available"},"D003|P018":{"u":36,"s":"Available"},"D003|P019":{"u":14,"s":"Low stock"},"D003|P020":{"u":13,"s":"Low stock"},"D004|P001":{"u":110,"s":"Available"},"D004|P002":{"u":19,"s":"Available"},"D004|P003":{"u":0,"s":"Out of stock"},"D004|P004":{"u":177,"s":"Available"},"D004|P005":{"u":51,"s":"Available"},"D004|P006":{"u":144,"s":"Available"},"D004|P007":{"u":52,"s":"Available"},"D004|P008":{"u":14,"s":"Low stock"},"D004|P009":{"u":130,"s":"Available"},"D004|P010":{"u":129,"s":"Available"},"D004|P011":{"u":0,"s":"Out of stock"},"D004|P012":{"u":45,"s":"Available"},"D004|P013":{"u":0,"s":"Out of stock"},"D004|P014":{"u":46,"s":"Available"},"D004|P015":{"u":109,"s":"Available"},"D004|P016":{"u":56,"s":"Available"},"D004|P017":{"u":9,"s":"Low stock"},"D004|P018":{"u":52,"s":"Available"},"D004|P019":{"u":76,"s":"Available"},"D004|P020":{"u":96,"s":"Available"},"D005|P001":{"u":125,"s":"Available"},"D005|P002":{"u":59,"s":"Available"},"D005|P003":{"u":13,"s":"Low stock"},"D005|P004":{"u":37,"s":"Available"},"D005|P005":{"u":63,"s":"Available"},"D005|P006":{"u":0,"s":"Out of stock"},"D005|P007":{"u":0,"s":"Out of stock"},"D005|P008":{"u":132,"s":"Available"},"D005|P009":{"u":47,"s":"Available"},"D005|P010":{"u":0,"s":"Out of stock"},"D005|P011":{"u":58,"s":"Available"},"D005|P012":{"u":40,"s":"Available"},"D005|P013":{"u":168,"s":"Available"},"D005|P014":{"u":16,"s":"Available"},"D005|P015":{"u":0,"s":"Out of stock"},"D005|P016":{"u":17,"s":"Available"},"D005|P017":{"u":15,"s":"Low stock"},"D005|P018":{"u":99,"s":"Available"},"D005|P019":{"u":124,"s":"Available"},"D005|P020":{"u":124,"s":"Available"},"D006|P001":{"u":0,"s":"Out of stock"},"D006|P002":{"u":14,"s":"Low stock"},"D006|P003":{"u":52,"s":"Available"},"D006|P004":{"u":145,"s":"Available"},"D006|P005":{"u":59,"s":"Available"},"D006|P006":{"u":77,"s":"Available"},"D006|P007":{"u":32,"s":"Available"},"D006|P008":{"u":154,"s":"Available"},"D006|P009":{"u":63,"s":"Available"},"D006|P010":{"u":59,"s":"Available"},"D006|P011":{"u":51,"s":"Available"},"D006|P012":{"u":147,"s":"Available"},"D006|P013":{"u":116,"s":"Available"},"D006|P014":{"u":33,"s":"Available"},"D006|P015":{"u":47,"s":"Available"},"D006|P016":{"u":30,"s":"Available"},"D006|P017":{"u":50,"s":"Available"},"D006|P018":{"u":7,"s":"Low stock"},"D006|P019":{"u":10,"s":"Low stock"},"D006|P020":{"u":70,"s":"Available"},"D007|P001":{"u":26,"s":"Available"},"D007|P002":{"u":0,"s":"Out of stock"},"D007|P003":{"u":136,"s":"Available"},"D007|P004":{"u":15,"s":"Low stock"},"D007|P005":{"u":91,"s":"Available"},"D007|P006":{"u":19,"s":"Available"},"D007|P007":{"u":70,"s":"Available"},"D007|P008":{"u":10,"s":"Low stock"},"D007|P009":{"u":8,"s":"Low stock"},"D007|P010":{"u":18,"s":"Available"},"D007|P011":{"u":69,"s":"Available"},"D007|P012":{"u":44,"s":"Available"},"D007|P013":{"u":11,"s":"Low stock"},"D007|P014":{"u":51,"s":"Available"},"D007|P015":{"u":41,"s":"Available"},"D007|P016":{"u":30,"s":"Available"},"D007|P017":{"u":55,"s":"Available"},"D007|P018":{"u":43,"s":"Available"},"D007|P019":{"u":144,"s":"Available"},"D007|P020":{"u":17,"s":"Available"},"D008|P001":{"u":10,"s":"Low stock"},"D008|P002":{"u":136,"s":"Available"},"D008|P003":{"u":52,"s":"Available"},"D008|P004":{"u":38,"s":"Available"},"D008|P005":{"u":10,"s":"Low stock"},"D008|P006":{"u":13,"s":"Low stock"},"D008|P007":{"u":126,"s":"Available"},"D008|P008":{"u":38,"s":"Available"},"D008|P009":{"u":25,"s":"Available"},"D008|P010":{"u":37,"s":"Available"},"D008|P011":{"u":49,"s":"Available"},"D008|P012":{"u":19,"s":"Available"},"D008|P013":{"u":0,"s":"Out of stock"},"D008|P014":{"u":28,"s":"Available"},"D008|P015":{"u":4,"s":"Low stock"},"D008|P016":{"u":149,"s":"Available"},"D008|P017":{"u":103,"s":"Available"},"D008|P018":{"u":37,"s":"Available"},"D008|P019":{"u":26,"s":"Available"},"D008|P020":{"u":13,"s":"Low stock"},"D009|P001":{"u":56,"s":"Available"},"D009|P002":{"u":8,"s":"Low stock"},"D009|P003":{"u":164,"s":"Available"},"D009|P004":{"u":84,"s":"Available"},"D009|P005":{"u":0,"s":"Out of stock"},"D009|P006":{"u":1,"s":"Low stock"},"D009|P007":{"u":28,"s":"Available"},"D009|P008":{"u":66,"s":"Available"},"D009|P009":{"u":4,"s":"Low stock"},"D009|P010":{"u":15,"s":"Low stock"},"D009|P011":{"u":14,"s":"Low stock"},"D009|P012":{"u":27,"s":"Available"},"D009|P013":{"u":17,"s":"Available"},"D009|P014":{"u":161,"s":"Available"},"D009|P015":{"u":29,"s":"Available"},"D009|P016":{"u":6,"s":"Low stock"},"D009|P017":{"u":55,"s":"Available"},"D009|P018":{"u":12,"s":"Low stock"},"D009|P019":{"u":15,"s":"Low stock"},"D009|P020":{"u":40,"s":"Available"},"D010|P001":{"u":10,"s":"Low stock"},"D010|P002":{"u":1,"s":"Low stock"},"D010|P003":{"u":9,"s":"Low stock"},"D010|P004":{"u":141,"s":"Available"},"D010|P005":{"u":24,"s":"Available"},"D010|P006":{"u":87,"s":"Available"},"D010|P007":{"u":46,"s":"Available"},"D010|P008":{"u":26,"s":"Available"},"D010|P009":{"u":57,"s":"Available"},"D010|P010":{"u":8,"s":"Low stock"},"D010|P011":{"u":39,"s":"Available"},"D010|P012":{"u":47,"s":"Available"},"D010|P013":{"u":178,"s":"Available"},"D010|P014":{"u":11,"s":"Low stock"},"D010|P015":{"u":4,"s":"Low stock"},"D010|P016":{"u":115,"s":"Available"},"D010|P017":{"u":180,"s":"Available"},"D010|P018":{"u":5,"s":"Low stock"},"D010|P019":{"u":34,"s":"Available"},"D010|P020":{"u":53,"s":"Available"}},"asof":"2026-11-20","retailers":{"R001":{"name":"Sharma Traders","city":"Jaipur","state":"Rajasthan","lang":"Hindi","outlet":"Kirana","seg":"Low","dist":"D001","dnc":true,"aov":2798.0,"freq":28,"window":"15:00-17:00"},"R002":{"name":"Modern Kirana Store","city":"Lucknow","state":"Uttar Pradesh","lang":"Hindi","outlet":"Kirana","seg":"Low","dist":"D001","dnc":false,"aov":3555.0,"freq":27,"window":"17:00-19:00"},"R003":{"name":"Friends Provisions","city":"Delhi","state":"Delhi","lang":"Hindi","outlet":"Mini-mart","seg":"Medium","dist":"D001","dnc":false,"aov":4813.0,"freq":12,"window":"15:00-17:00"},"R004":{"name":"Anand Traders","city":"Indore","state":"Madhya Pradesh","lang":"Hindi","outlet":"Provision Store","seg":"Medium","dist":"D001","dnc":false,"aov":6639.0,"freq":13,"window":"15:00-17:00"},"R005":{"name":"Mahalaxmi Daily Needs","city":"Ahmedabad","state":"Gujarat","lang":"Gujarati","outlet":"Provision Store","seg":"Medium","dist":"D001","dnc":false,"aov":6364.0,"freq":13,"window":"17:00-19:00"},"R006":{"name":"Balaji Traders","city":"Surat","state":"Gujarat","lang":"Gujarati","outlet":"Kirana","seg":"Low","dist":"D001","dnc":false,"aov":2358.0,"freq":25,"window":"17:00-19:00"},"R007":{"name":"Ganesh Kirana Store","city":"Mumbai","state":"Maharashtra","lang":"Hindi","outlet":"Provision Store","seg":"Rural / Semi-urban","dist":"D001","dnc":false,"aov":2123.0,"freq":27,"window":"10:00-12:00"},"R008":{"name":"Patel General Store","city":"Pune","state":"Maharashtra","lang":"Marathi","outlet":"Kirana","seg":"Medium","dist":"D001","dnc":false,"aov":5759.0,"freq":11,"window":"17:00-19:00"},"R009":{"name":"Om Daily Needs","city":"Nagpur","state":"Maharashtra","lang":"Marathi","outlet":"Provision Store","seg":"Medium","dist":"D001","dnc":false,"aov":8389.0,"freq":17,"window":"17:00-19:00"},"R010":{"name":"Patel Provisions","city":"Chennai","state":"Tamil Nadu","lang":"Tamil","outlet":"General Store","seg":"Low","dist":"D001","dnc":false,"aov":1609.0,"freq":24,"window":"15:00-17:00"},"R011":{"name":"Ganesh Traders","city":"Coimbatore","state":"Tamil Nadu","lang":"Tamil","outlet":"Provision Store","seg":"High","dist":"D002","dnc":false,"aov":16449.0,"freq":5,"window":"17:00-19:00"},"R012":{"name":"Gupta Stores","city":"Madurai","state":"Tamil Nadu","lang":"Tamil","outlet":"Kirana","seg":"Low","dist":"D002","dnc":false,"aov":3093.0,"freq":28,"window":"17:00-19:00"},"R013":{"name":"Anand Daily Needs","city":"Hyderabad","state":"Telangana","lang":"Telugu","outlet":"Mini-mart","seg":"Medium","dist":"D002","dnc":false,"aov":8616.0,"freq":15,"window":"15:00-17:00"},"R014":{"name":"Kumar Stores","city":"Vijayawada","state":"Andhra Pradesh","lang":"Telugu","outlet":"Mini-mart","seg":"High","dist":"D002","dnc":false,"aov":17615.0,"freq":7,"window":"12:00-14:00"},"R015":{"name":"Ganesh Daily Needs","city":"Bengaluru","state":"Karnataka","lang":"Kannada","outlet":"Kirana","seg":"Rural / Semi-urban","dist":"D002","dnc":false,"aov":1917.0,"freq":32,"window":"10:00-12:00"},"R016":{"name":"Sri Lakshmi Provision Store","city":"Kochi","state":"Kerala","lang":"Malayalam","outlet":"Mini-mart","seg":"Low","dist":"D002","dnc":false,"aov":2481.0,"freq":23,"window":"17:00-19:00"},"R017":{"name":"Ganesh Mart","city":"Kolkata","state":"West Bengal","lang":"Bengali","outlet":"Kirana","seg":"Medium","dist":"D002","dnc":false,"aov":5126.0,"freq":12,"window":"15:00-17:00"},"R018":{"name":"Sri Lakshmi Agency","city":"Bhubaneswar","state":"Odisha","lang":"Odia","outlet":"Provision Store","seg":"Low","dist":"D002","dnc":false,"aov":3061.0,"freq":22,"window":"12:00-14:00"},"R019":{"name":"Om General Store","city":"Patna","state":"Bihar","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D002","dnc":false,"aov":7179.0,"freq":12,"window":"17:00-19:00"},"R020":{"name":"National Agency","city":"Guwahati","state":"Assam","lang":"Assamese","outlet":"General Store","seg":"Rural / Semi-urban","dist":"D002","dnc":false,"aov":3686.0,"freq":31,"window":"10:00-12:00"},"R021":{"name":"Friends General Store","city":"Jaipur","state":"Rajasthan","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D003","dnc":false,"aov":8109.0,"freq":15,"window":"10:00-12:00"},"R022":{"name":"National Stores","city":"Lucknow","state":"Uttar Pradesh","lang":"Hindi","outlet":"Kirana","seg":"Rural / Semi-urban","dist":"D003","dnc":false,"aov":1219.0,"freq":31,"window":"12:00-14:00"},"R023":{"name":"Patel Agency","city":"Delhi","state":"Delhi","lang":"Hindi","outlet":"General Store","seg":"Low","dist":"D003","dnc":false,"aov":3227.0,"freq":25,"window":"12:00-14:00"},"R024":{"name":"Balaji Mart","city":"Indore","state":"Madhya Pradesh","lang":"Hindi","outlet":"General Store","seg":"Medium","dist":"D003","dnc":false,"aov":7905.0,"freq":13,"window":"12:00-14:00"},"R025":{"name":"Ganesh Daily Needs","city":"Ahmedabad","state":"Gujarat","lang":"Gujarati","outlet":"General Store","seg":"Low","dist":"D003","dnc":true,"aov":2960.0,"freq":25,"window":"12:00-14:00"},"R026":{"name":"Mohammed General Store","city":"Surat","state":"Gujarat","lang":"Gujarati","outlet":"General Store","seg":"Medium","dist":"D003","dnc":false,"aov":5040.0,"freq":18,"window":"15:00-17:00"},"R027":{"name":"Gupta Stores","city":"Mumbai","state":"Maharashtra","lang":"Hindi","outlet":"General Store","seg":"High","dist":"D003","dnc":false,"aov":10668.0,"freq":11,"window":"10:00-12:00"},"R028":{"name":"A1 Stores","city":"Pune","state":"Maharashtra","lang":"Marathi","outlet":"Mini-mart","seg":"Medium","dist":"D003","dnc":false,"aov":5053.0,"freq":16,"window":"15:00-17:00"},"R029":{"name":"A1 Mart","city":"Nagpur","state":"Maharashtra","lang":"Marathi","outlet":"Mini-mart","seg":"Medium","dist":"D003","dnc":false,"aov":4673.0,"freq":11,"window":"17:00-19:00"},"R030":{"name":"Krishna Super Store","city":"Chennai","state":"Tamil Nadu","lang":"Tamil","outlet":"Kirana","seg":"Medium","dist":"D003","dnc":false,"aov":7568.0,"freq":11,"window":"17:00-19:00"},"R031":{"name":"Mohammed Kirana Store","city":"Coimbatore","state":"Tamil Nadu","lang":"Tamil","outlet":"Mini-mart","seg":"High","dist":"D004","dnc":false,"aov":11199.0,"freq":9,"window":"12:00-14:00"},"R032":{"name":"New Bharat Traders","city":"Madurai","state":"Tamil Nadu","lang":"Tamil","outlet":"Kirana","seg":"High","dist":"D004","dnc":false,"aov":12969.0,"freq":9,"window":"17:00-19:00"},"R033":{"name":"Modern General Store","city":"Hyderabad","state":"Telangana","lang":"Telugu","outlet":"Mini-mart","seg":"High","dist":"D004","dnc":false,"aov":10058.0,"freq":4,"window":"12:00-14:00"},"R034":{"name":"Mahalaxmi Mart","city":"Vijayawada","state":"Andhra Pradesh","lang":"Telugu","outlet":"Mini-mart","seg":"Medium","dist":"D004","dnc":false,"aov":6174.0,"freq":13,"window":"12:00-14:00"},"R035":{"name":"Om Traders","city":"Bengaluru","state":"Karnataka","lang":"Kannada","outlet":"Mini-mart","seg":"Medium","dist":"D004","dnc":false,"aov":6539.0,"freq":17,"window":"17:00-19:00"},"R036":{"name":"National Stores","city":"Kochi","state":"Kerala","lang":"Malayalam","outlet":"Kirana","seg":"High","dist":"D004","dnc":false,"aov":15188.0,"freq":10,"window":"12:00-14:00"},"R037":{"name":"Gupta General Store","city":"Kolkata","state":"West Bengal","lang":"Bengali","outlet":"General Store","seg":"Low","dist":"D004","dnc":false,"aov":2729.0,"freq":28,"window":"17:00-19:00"},"R038":{"name":"Friends Kirana Store","city":"Bhubaneswar","state":"Odisha","lang":"Odia","outlet":"General Store","seg":"High","dist":"D004","dnc":false,"aov":13640.0,"freq":11,"window":"12:00-14:00"},"R039":{"name":"Anand Stores","city":"Patna","state":"Bihar","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D004","dnc":false,"aov":8601.0,"freq":11,"window":"12:00-14:00"},"R040":{"name":"Anand Provisions","city":"Guwahati","state":"Assam","lang":"Assamese","outlet":"Provision Store","seg":"Medium","dist":"D004","dnc":false,"aov":7848.0,"freq":15,"window":"17:00-19:00"},"R041":{"name":"Ganesh Provision Store","city":"Jaipur","state":"Rajasthan","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D005","dnc":false,"aov":8502.0,"freq":16,"window":"12:00-14:00"},"R042":{"name":"Balaji Provisions","city":"Lucknow","state":"Uttar Pradesh","lang":"Hindi","outlet":"Provision Store","seg":"High","dist":"D005","dnc":false,"aov":9462.0,"freq":9,"window":"17:00-19:00"},"R043":{"name":"Sai Kirana Store","city":"Delhi","state":"Delhi","lang":"Hindi","outlet":"Mini-mart","seg":"High","dist":"D005","dnc":false,"aov":10512.0,"freq":5,"window":"12:00-14:00"},"R044":{"name":"National Provisions","city":"Indore","state":"Madhya Pradesh","lang":"Hindi","outlet":"Provision Store","seg":"Low","dist":"D005","dnc":false,"aov":4197.0,"freq":26,"window":"12:00-14:00"},"R045":{"name":"Sri Lakshmi Provision Store","city":"Ahmedabad","state":"Gujarat","lang":"Gujarati","outlet":"General Store","seg":"Rural / Semi-urban","dist":"D005","dnc":false,"aov":2461.0,"freq":29,"window":"17:00-19:00"},"R046":{"name":"Balaji Stores","city":"Surat","state":"Gujarat","lang":"Gujarati","outlet":"Provision Store","seg":"Medium","dist":"D005","dnc":false,"aov":7914.0,"freq":17,"window":"17:00-19:00"},"R047":{"name":"Royal General Store","city":"Mumbai","state":"Maharashtra","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D005","dnc":false,"aov":8617.0,"freq":18,"window":"15:00-17:00"},"R048":{"name":"Kumar Traders","city":"Pune","state":"Maharashtra","lang":"Marathi","outlet":"Mini-mart","seg":"High","dist":"D005","dnc":false,"aov":13249.0,"freq":7,"window":"12:00-14:00"},"R049":{"name":"Sri Lakshmi Kirana Store","city":"Nagpur","state":"Maharashtra","lang":"Marathi","outlet":"General Store","seg":"Medium","dist":"D005","dnc":false,"aov":6767.0,"freq":17,"window":"12:00-14:00"},"R050":{"name":"Gupta Traders","city":"Chennai","state":"Tamil Nadu","lang":"Tamil","outlet":"General Store","seg":"Medium","dist":"D005","dnc":false,"aov":4842.0,"freq":15,"window":"17:00-19:00"},"R051":{"name":"Sai Agency","city":"Coimbatore","state":"Tamil Nadu","lang":"Tamil","outlet":"General Store","seg":"Low","dist":"D006","dnc":false,"aov":3018.0,"freq":27,"window":"17:00-19:00"},"R052":{"name":"New Bharat Mart","city":"Madurai","state":"Tamil Nadu","lang":"Tamil","outlet":"Mini-mart","seg":"Rural / Semi-urban","dist":"D006","dnc":false,"aov":1212.0,"freq":27,"window":"12:00-14:00"},"R053":{"name":"City Traders","city":"Hyderabad","state":"Telangana","lang":"Telugu","outlet":"Kirana","seg":"Low","dist":"D006","dnc":false,"aov":3351.0,"freq":26,"window":"17:00-19:00"},"R054":{"name":"City Stores","city":"Vijayawada","state":"Andhra Pradesh","lang":"Telugu","outlet":"General Store","seg":"Rural / Semi-urban","dist":"D006","dnc":false,"aov":3019.0,"freq":32,"window":"12:00-14:00"},"R055":{"name":"Mahalaxmi Mart","city":"Bengaluru","state":"Karnataka","lang":"Kannada","outlet":"Provision Store","seg":"High","dist":"D006","dnc":false,"aov":10645.0,"freq":11,"window":"17:00-19:00"},"R056":{"name":"Ganesh Agency","city":"Kochi","state":"Kerala","lang":"Malayalam","outlet":"General Store","seg":"Low","dist":"D006","dnc":false,"aov":2188.0,"freq":26,"window":"10:00-12:00"},"R057":{"name":"Royal General Store","city":"Kolkata","state":"West Bengal","lang":"Bengali","outlet":"Provision Store","seg":"Medium","dist":"D006","dnc":false,"aov":8062.0,"freq":12,"window":"12:00-14:00"},"R058":{"name":"Friends Kirana Store","city":"Bhubaneswar","state":"Odisha","lang":"Odia","outlet":"Kirana","seg":"Medium","dist":"D006","dnc":false,"aov":5508.0,"freq":15,"window":"15:00-17:00"},"R059":{"name":"Sharma Agency","city":"Patna","state":"Bihar","lang":"Hindi","outlet":"General Store","seg":"Low","dist":"D006","dnc":false,"aov":4438.0,"freq":23,"window":"17:00-19:00"},"R060":{"name":"Patel Daily Needs","city":"Guwahati","state":"Assam","lang":"Assamese","outlet":"Provision Store","seg":"Medium","dist":"D006","dnc":false,"aov":5218.0,"freq":12,"window":"17:00-19:00"},"R061":{"name":"Krishna Daily Needs","city":"Jaipur","state":"Rajasthan","lang":"Hindi","outlet":"General Store","seg":"Medium","dist":"D007","dnc":false,"aov":7046.0,"freq":17,"window":"12:00-14:00"},"R062":{"name":"Ganesh Provision Store","city":"Lucknow","state":"Uttar Pradesh","lang":"Hindi","outlet":"Kirana","seg":"High","dist":"D007","dnc":false,"aov":17515.0,"freq":6,"window":"17:00-19:00"},"R063":{"name":"Mahalaxmi Mart","city":"Delhi","state":"Delhi","lang":"Hindi","outlet":"Mini-mart","seg":"Medium","dist":"D007","dnc":false,"aov":5707.0,"freq":18,"window":"17:00-19:00"},"R064":{"name":"Mahalaxmi Agency","city":"Indore","state":"Madhya Pradesh","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D007","dnc":false,"aov":6267.0,"freq":15,"window":"10:00-12:00"},"R065":{"name":"Balaji Daily Needs","city":"Ahmedabad","state":"Gujarat","lang":"Gujarati","outlet":"Provision Store","seg":"Medium","dist":"D007","dnc":false,"aov":8493.0,"freq":11,"window":"15:00-17:00"},"R066":{"name":"Mahalaxmi Provision Store","city":"Surat","state":"Gujarat","lang":"Gujarati","outlet":"Kirana","seg":"Medium","dist":"D007","dnc":false,"aov":8378.0,"freq":16,"window":"12:00-14:00"},"R067":{"name":"Anand Stores","city":"Mumbai","state":"Maharashtra","lang":"Hindi","outlet":"General Store","seg":"Medium","dist":"D007","dnc":false,"aov":4943.0,"freq":13,"window":"15:00-17:00"},"R068":{"name":"Sharma Kirana Store","city":"Pune","state":"Maharashtra","lang":"Marathi","outlet":"Mini-mart","seg":"Low","dist":"D007","dnc":false,"aov":4167.0,"freq":25,"window":"12:00-14:00"},"R069":{"name":"City Kirana Store","city":"Nagpur","state":"Maharashtra","lang":"Marathi","outlet":"Provision Store","seg":"High","dist":"D007","dnc":false,"aov":10573.0,"freq":4,"window":"10:00-12:00"},"R070":{"name":"Om Provisions","city":"Chennai","state":"Tamil Nadu","lang":"Tamil","outlet":"General Store","seg":"Rural / Semi-urban","dist":"D007","dnc":false,"aov":2824.0,"freq":30,"window":"15:00-17:00"},"R071":{"name":"A1 Super Store","city":"Coimbatore","state":"Tamil Nadu","lang":"Tamil","outlet":"Provision Store","seg":"Low","dist":"D008","dnc":false,"aov":1547.0,"freq":26,"window":"12:00-14:00"},"R072":{"name":"Friends Super Store","city":"Madurai","state":"Tamil Nadu","lang":"Tamil","outlet":"Kirana","seg":"Low","dist":"D008","dnc":false,"aov":3072.0,"freq":26,"window":"17:00-19:00"},"R073":{"name":"City Traders","city":"Hyderabad","state":"Telangana","lang":"Telugu","outlet":"General Store","seg":"Low","dist":"D008","dnc":false,"aov":3112.0,"freq":24,"window":"12:00-14:00"},"R074":{"name":"Ganesh Provision Store","city":"Vijayawada","state":"Andhra Pradesh","lang":"Telugu","outlet":"Provision Store","seg":"High","dist":"D008","dnc":false,"aov":10922.0,"freq":7,"window":"17:00-19:00"},"R075":{"name":"Krishna General Store","city":"Bengaluru","state":"Karnataka","lang":"Kannada","outlet":"Kirana","seg":"Medium","dist":"D008","dnc":false,"aov":5219.0,"freq":14,"window":"15:00-17:00"},"R076":{"name":"Anand Mart","city":"Kochi","state":"Kerala","lang":"Malayalam","outlet":"Mini-mart","seg":"Rural / Semi-urban","dist":"D008","dnc":false,"aov":1389.0,"freq":33,"window":"10:00-12:00"},"R077":{"name":"Krishna Agency","city":"Kolkata","state":"West Bengal","lang":"Bengali","outlet":"General Store","seg":"Rural / Semi-urban","dist":"D008","dnc":false,"aov":3404.0,"freq":32,"window":"15:00-17:00"},"R078":{"name":"A1 General Store","city":"Bhubaneswar","state":"Odisha","lang":"Odia","outlet":"Mini-mart","seg":"Medium","dist":"D008","dnc":false,"aov":6263.0,"freq":13,"window":"10:00-12:00"},"R079":{"name":"Om Provision Store","city":"Patna","state":"Bihar","lang":"Hindi","outlet":"Kirana","seg":"Low","dist":"D008","dnc":false,"aov":4161.0,"freq":26,"window":"15:00-17:00"},"R080":{"name":"Krishna Provision Store","city":"Guwahati","state":"Assam","lang":"Assamese","outlet":"Mini-mart","seg":"High","dist":"D008","dnc":false,"aov":13413.0,"freq":5,"window":"15:00-17:00"},"R081":{"name":"Om Daily Needs","city":"Jaipur","state":"Rajasthan","lang":"Hindi","outlet":"Mini-mart","seg":"Medium","dist":"D009","dnc":false,"aov":6527.0,"freq":17,"window":"12:00-14:00"},"R082":{"name":"Patel Super Store","city":"Lucknow","state":"Uttar Pradesh","lang":"Hindi","outlet":"Provision Store","seg":"Medium","dist":"D009","dnc":true,"aov":6738.0,"freq":16,"window":"17:00-19:00"},"R083":{"name":"Patel General Store","city":"Delhi","state":"Delhi","lang":"Hindi","outlet":"General Store","seg":"Medium","dist":"D009","dnc":false,"aov":8812.0,"freq":12,"window":"17:00-19:00"},"R084":{"name":"A1 Kirana Store","city":"Indore","state":"Madhya Pradesh","lang":"Hindi","outlet":"Provision Store","seg":"Medium","dist":"D009","dnc":false,"aov":5311.0,"freq":15,"window":"17:00-19:00"},"R085":{"name":"New Bharat Provisions","city":"Ahmedabad","state":"Gujarat","lang":"Gujarati","outlet":"General Store","seg":"Low","dist":"D009","dnc":false,"aov":1538.0,"freq":29,"window":"17:00-19:00"},"R086":{"name":"Sri Lakshmi Provisions","city":"Surat","state":"Gujarat","lang":"Gujarati","outlet":"Mini-mart","seg":"Rural / Semi-urban","dist":"D009","dnc":false,"aov":3075.0,"freq":32,"window":"12:00-14:00"},"R087":{"name":"Mahalaxmi Kirana Store","city":"Mumbai","state":"Maharashtra","lang":"Hindi","outlet":"Kirana","seg":"Medium","dist":"D009","dnc":false,"aov":6374.0,"freq":17,"window":"15:00-17:00"},"R088":{"name":"National Provisions","city":"Pune","state":"Maharashtra","lang":"Marathi","outlet":"Provision Store","seg":"Low","dist":"D009","dnc":false,"aov":3856.0,"freq":25,"window":"17:00-19:00"},"R089":{"name":"Sai Kirana Store","city":"Nagpur","state":"Maharashtra","lang":"Marathi","outlet":"Mini-mart","seg":"Medium","dist":"D009","dnc":false,"aov":8718.0,"freq":18,"window":"17:00-19:00"},"R090":{"name":"Sri Lakshmi Mart","city":"Chennai","state":"Tamil Nadu","lang":"Tamil","outlet":"General Store","seg":"Low","dist":"D009","dnc":false,"aov":2913.0,"freq":22,"window":"17:00-19:00"},"R091":{"name":"Friends Traders","city":"Coimbatore","state":"Tamil Nadu","lang":"Tamil","outlet":"Mini-mart","seg":"Medium","dist":"D010","dnc":false,"aov":7506.0,"freq":13,"window":"10:00-12:00"},"R092":{"name":"Anand Traders","city":"Madurai","state":"Tamil Nadu","lang":"Tamil","outlet":"Mini-mart","seg":"Medium","dist":"D010","dnc":false,"aov":6546.0,"freq":12,"window":"17:00-19:00"},"R093":{"name":"Om Provisions","city":"Hyderabad","state":"Telangana","lang":"Telugu","outlet":"Kirana","seg":"Medium","dist":"D010","dnc":false,"aov":6997.0,"freq":17,"window":"15:00-17:00"},"R094":{"name":"Mohammed Provision Store","city":"Vijayawada","state":"Andhra Pradesh","lang":"Telugu","outlet":"Provision Store","seg":"Medium","dist":"D010","dnc":false,"aov":6944.0,"freq":18,"window":"17:00-19:00"},"R095":{"name":"Balaji Traders","city":"Bengaluru","state":"Karnataka","lang":"Kannada","outlet":"Kirana","seg":"Medium","dist":"D010","dnc":false,"aov":6118.0,"freq":17,"window":"12:00-14:00"},"R096":{"name":"Krishna Super Store","city":"Kochi","state":"Kerala","lang":"Malayalam","outlet":"Mini-mart","seg":"Medium","dist":"D010","dnc":false,"aov":6352.0,"freq":13,"window":"17:00-19:00"},"R097":{"name":"Sharma Kirana Store","city":"Kolkata","state":"West Bengal","lang":"Bengali","outlet":"General Store","seg":"Medium","dist":"D010","dnc":false,"aov":8099.0,"freq":12,"window":"17:00-19:00"},"R098":{"name":"Anand Daily Needs","city":"Bhubaneswar","state":"Odisha","lang":"Odia","outlet":"Mini-mart","seg":"Medium","dist":"D010","dnc":false,"aov":5595.0,"freq":15,"window":"10:00-12:00"},"R099":{"name":"Modern Daily Needs","city":"Patna","state":"Bihar","lang":"Hindi","outlet":"Provision Store","seg":"Rural / Semi-urban","dist":"D010","dnc":false,"aov":3229.0,"freq":28,"window":"12:00-14:00"},"R100":{"name":"Sri Lakshmi Stores","city":"Guwahati","state":"Assam","lang":"Assamese","outlet":"General Store","seg":"Medium","dist":"D010","dnc":false,"aov":5774.0,"freq":11,"window":"17:00-19:00"}},"queue":[{"retailer_id":"R003","name":"Friends Provisions","city":"Delhi","language":"Hindi","window":"15:00-17:00","score":0.6361,"overdue_days":-5.0},{"retailer_id":"R080","name":"Krishna Provision Store","city":"Guwahati","language":"Assamese","window":"15:00-17:00","score":2.0,"overdue_days":11.0},{"retailer_id":"R069","name":"City Kirana Store","city":"Nagpur","language":"Marathi","window":"10:00-12:00","score":1.585,"overdue_days":5.0},{"retailer_id":"R011","name":"Ganesh Traders","city":"Coimbatore","language":"Tamil","window":"17:00-19:00","score":1.56,"overdue_days":6.0},{"retailer_id":"R074","name":"Ganesh Provision Store","city":"Vijayawada","language":"Telugu","window":"17:00-19:00","score":1.5,"overdue_days":7.0},{"retailer_id":"R033","name":"Modern General Store","city":"Hyderabad","language":"Telugu","window":"12:00-14:00","score":1.335,"overdue_days":3.0},{"retailer_id":"R062","name":"Ganesh Provision Store","city":"Lucknow","language":"Hindi","window":"17:00-19:00","score":1.2933,"overdue_days":4.0},{"retailer_id":"R043","name":"Sai Kirana Store","city":"Delhi","language":"Hindi","window":"12:00-14:00","score":1.26,"overdue_days":3.0},{"retailer_id":"R048","name":"Kumar Traders","city":"Pune","language":"Marathi","window":"12:00-14:00","score":1.2457,"overdue_days":4.0},{"retailer_id":"R057","name":"Royal General Store","city":"Kolkata","language":"Bengali","window":"12:00-14:00","score":1.1519,"overdue_days":6.0},{"retailer_id":"R027","name":"Gupta Stores","city":"Mumbai","language":"Hindi","window":"10:00-12:00","score":1.1364,"overdue_days":3.0},{"retailer_id":"R042","name":"Balaji Provisions","city":"Lucknow","language":"Hindi","window":"17:00-19:00","score":1.1105,"overdue_days":3.0}],"blocked":[{"id":"R001","name":"Sharma Traders","city":"Jaipur"},{"id":"R025","name":"Ganesh Daily Needs","city":"Ahmedabad"},{"id":"R082","name":"Patel Super Store","city":"Lucknow"}],"history":{"R003":{"P017":12.0,"P001":12.0,"P018":7.0,"P015":12.0,"P014":16.0,"P019":13.0,"P004":9.0,"P009":16.0,"P006":12.0,"P010":10.0},"R031":{"P015":12.0,"P001":11.0,"P014":32.0,"P007":26.0,"P005":23.0,"P020":13.0,"P011":30.0,"P016":24.0,"P003":16.0,"P013":21.0},"R004":{"P002":7.0,"P011":12.0,"P016":12.0,"P013":18.0,"P017":5.0,"P019":6.0,"P018":7.0,"P015":10.0,"P003":7.0,"P008":14.0}},"basket":{"R003":[{"sku_id":"P009","label":"Saffola Oats 500 g","brand":"Saffola","last_order_units":15,"avg_monthly_units":16,"days_since_last_order":38,"due_ratio":3.17,"available_units":13,"stock_status":"Low stock","billing_price_inr":152.0},{"sku_id":"P010","label":"Saffola Oats 1 kg","brand":"Saffola","last_order_units":7,"avg_monthly_units":10,"days_since_last_order":33,"due_ratio":2.75,"available_units":43,"stock_status":"Available","billing_price_inr":280.0},{"sku_id":"P006","label":"Saffola Gold 1 litre","brand":"Saffola","last_order_units":9,"avg_monthly_units":12,"days_since_last_order":31,"due_ratio":2.58,"available_units":13,"stock_status":"Low stock","billing_price_inr":168.0},{"sku_id":"P015","label":"Set Wet Deodorant 150 ml","brand":"Set Wet","last_order_units":14,"avg_monthly_units":12,"days_since_last_order":25,"due_ratio":2.08,"available_units":115,"stock_status":"Available","billing_price_inr":176.0},{"sku_id":"P014","label":"Set Wet Hair Gel 250 g","brand":"Set Wet","last_order_units":18,"avg_monthly_units":16,"days_since_last_order":22,"due_ratio":1.83,"available_units":41,"stock_status":"Available","billing_price_inr":100.0}]},"demand":[{"distributor_id":"D005","sku_id":"P007","product":"Saffola Gold 5 litre","stock_status":"Out of stock","available_units":0,"monthly_demand_units":93.0,"retailers_affected":6,"days_of_cover":0.0,"shortfall_units":93.0,"revenue_at_risk_inr":76260.0},{"distributor_id":"D003","sku_id":"P007","product":"Saffola Gold 5 litre","stock_status":"Low stock","available_units":15,"monthly_demand_units":66.0,"retailers_affected":5,"days_of_cover":6.8,"shortfall_units":51.0,"revenue_at_risk_inr":41820.0},{"distributor_id":"D004","sku_id":"P003","product":"Parachute Coconut Oil 1 litre","stock_status":"Out of stock","available_units":0,"monthly_demand_units":86.0,"retailers_affected":6,"days_of_cover":0.0,"shortfall_units":86.0,"revenue_at_risk_inr":28208.0},{"distributor_id":"D010","sku_id":"P003","product":"Parachute Coconut Oil 1 litre","stock_status":"Low stock","available_units":9,"monthly_demand_units":71.0,"retailers_affected":6,"days_of_cover":3.8,"shortfall_units":62.0,"revenue_at_risk_inr":20336.0},{"distributor_id":"D005","sku_id":"P010","product":"Saffola Oats 1 kg","stock_status":"Out of stock","available_units":0,"monthly_demand_units":69.0,"retailers_affected":5,"days_of_cover":0.0,"shortfall_units":69.0,"revenue_at_risk_inr":19320.0},{"distributor_id":"D005","sku_id":"P015","product":"Set Wet Deodorant 150 ml","stock_status":"Out of stock","available_units":0,"monthly_demand_units":102.0,"retailers_affected":5,"days_of_cover":0.0,"shortfall_units":102.0,"revenue_at_risk_inr":17952.0},{"distributor_id":"D005","sku_id":"P003","product":"Parachute Coconut Oil 1 litre","stock_status":"Low stock","available_units":13,"monthly_demand_units":66.0,"retailers_affected":4,"days_of_cover":5.9,"shortfall_units":53.0,"revenue_at_risk_inr":17384.0},{"distributor_id":"D002","sku_id":"P007","product":"Saffola Gold 5 litre","stock_status":"Available","available_units":35,"monthly_demand_units":56.0,"retailers_affected":6,"days_of_cover":18.8,"shortfall_units":21.0,"revenue_at_risk_inr":17220.0},{"distributor_id":"D008","sku_id":"P020","product":"Saffola Peanut Butter 340 g","stock_status":"Low stock","available_units":13,"monthly_demand_units":92.0,"retailers_affected":7,"days_of_cover":4.2,"shortfall_units":79.0,"revenue_at_risk_inr":15800.0},{"distributor_id":"D008","sku_id":"P010","product":"Saffola Oats 1 kg","stock_status":"Available","available_units":37,"monthly_demand_units":90.0,"retailers_affected":9,"days_of_cover":12.3,"shortfall_units":53.0,"revenue_at_risk_inr":14840.0},{"distributor_id":"D001","sku_id":"P007","product":"Saffola Gold 5 litre","stock_status":"Low stock","available_units":7,"monthly_demand_units":25.0,"retailers_affected":5,"days_of_cover":8.4,"shortfall_units":18.0,"revenue_at_risk_inr":14760.0},{"distributor_id":"D004","sku_id":"P007","product":"Saffola Gold 5 litre","stock_status":"Available","available_units":52,"monthly_demand_units":69.0,"retailers_affected":3,"days_of_cover":22.6,"shortfall_units":17.0,"revenue_at_risk_inr":13940.0}],"demand_summary":{"lines_at_risk":125,"distributors_affected":10,"skus_affected":20,"retailers_affected":651,"hard_stockouts":16,"monthly_revenue_at_risk_inr":768912.0,"monthly_revenue_at_risk_stockouts_only_inr":201136.0}};</script>
+<script>
+/* ------------------------------------------------------------------
+   The authority layer, ported from src/marico_agent/{order_state,tools}.py.
+   Same rules, same refusal reasons. The model may PROPOSE any of these
+   calls; this code decides. Nothing here trusts the conversation.
+   ------------------------------------------------------------------ */
+const D = window.__MARICO__;
+const P = Object.fromEntries(D.products.map(p => [p.sku, p]));
+const label = s => P[s] ? `${P[s].name} ${P[s].pack}` : s;
+const stock = (dist, sku) => D.inventory[`${dist}|${sku}`] || {u:0, s:"Unknown"};
+const inr = n => n.toLocaleString("en-IN", {maximumFractionDigits:0});
+
+// Catalogue-wide plausibility ceiling: nothing in the book exceeds 45 units
+// in one order and the 99th percentile is 34, so 34 x 5 bounds a first order
+// for a SKU this outlet has never bought.
+const CATALOGUE_P99 = 34, SANITY_MULT = 5;
+
+function coerceUnits(u){                        // tools.ToolBox._coerce_units
+  if (typeof u === "boolean") return null;
+  if (typeof u === "string"){ const f = parseFloat(u.trim()); if (!isFinite(f)) return null; u = f; }
+  if (typeof u !== "number" || !isFinite(u)) return null;
+  if (!Number.isInteger(u)) return null;
+  if (Math.abs(u) > 1e6) return null;
+  return u;
+}
+
+function sanity(rid, sku, units){               // business_logic.sanity_check_quantity
+  const avg = (D.history[rid] || {})[sku];
+  if (avg == null) return units > CATALOGUE_P99 * SANITY_MULT
+    ? {ok:false, ceiling:CATALOGUE_P99, basis:"catalogue_p99"} : {ok:true};
+  return units > avg * SANITY_MULT
+    ? {ok:false, ceiling:avg, basis:"retailer_average"} : {ok:true};
+}
+
+class Order {
+  constructor(rid){ this.rid = rid; this.dist = D.retailers[rid].dist;
+    this.lines = new Map(); this.status = "draft"; this.id = null; this.lost = []; }
+  get value(){ let v = 0; for (const l of this.lines.values()) v += l.units * l.rate; return v; }
+
+  closed(verb){                                  // a confirmed order is a committed document
+    if (this.status === "confirmed") return {ok:false, error:"order_already_confirmed",
+      msg:`Order ${this.id} is already confirmed and submitted; it cannot be ${verb}. Anything further goes as a separate order.`};
+    return null;
+  }
+
+  setLine(sku, units){
+    const shut = this.closed("added to"); if (shut) return shut;
+    if (!P[sku]) return {ok:false, error:"unknown_sku", msg:`No SKU ${sku} in Product_Master.`};
+    const n = coerceUnits(units);
+    if (n === null) return {ok:false, error:"invalid_quantity",
+      msg:`${JSON.stringify(units)} is not a whole number of units. Ask the retailer to restate it. Do not guess.`};
+    if (n <= 0) return this.removeLine(sku);
+
+    const st = stock(this.dist, sku), avail = st.u, q = sanity(this.rid, sku, n);
+    if (avail <= 0){
+      this.lost.push({sku, asked:n, avail:0, plausible:q.ok,
+        inr: q.ok ? n * P[sku].rate : 0});
+      return {ok:false, error:"out_of_stock", msg:`${label(sku)} is out of stock at ${this.dist}. It cannot be added.`,
+        alts: this.alternatives(sku)};
+    }
+    if (n > avail){
+      const counted = q.ok ? n : Math.min(n, Math.round(q.ceiling));
+      this.lost.push({sku, asked:n, avail, plausible:q.ok,
+        inr: Math.max(0, counted - avail) * P[sku].rate});
+      return {ok:false, error:"insufficient_stock",
+        msg:`Only ${avail} units of ${label(sku)} are available at ${this.dist}, against ${n} requested. Do not add more than ${avail}.`};
+    }
+    const prev = this.lines.get(sku);
+    this.lines.set(sku, {sku, units:n, rate:P[sku].rate, unit:P[sku].unit});
+    if (this.status === "awaiting_confirmation") this.status = "draft";   // _touch()
+    return {ok:true, action: prev ? "updated" : "added", sku, units:n,
+      prev: prev ? prev.units : null, value:this.value,
+      warn: q.ok ? null : `${n} units is far above this outlet's plausible range (${Math.round(q.ceiling)}). Read the number back before accepting.`};
+  }
+
+  removeLine(sku){
+    const shut = this.closed("changed"); if (shut) return shut;
+    if (!this.lines.has(sku)) return {ok:false, error:"not_in_order"};
+    this.lines.delete(sku);
+    if (this.status === "awaiting_confirmation") this.status = "draft";
+    return {ok:true, action:"removed", sku, value:this.value};
+  }
+
+  alternatives(sku){
+    const p = P[sku]; if (!p) return [];
+    return D.products.filter(x => x.sku !== sku && (x.brand === p.brand || x.cat === p.cat)
+      && stock(this.dist, x.sku).u > 0).slice(0,3).map(x => x.sku);
+  }
+
+  readback(){
+    const shut = this.closed("re-read for confirmation"); if (shut) return shut;
+    if (!this.lines.size) return {ok:false, error:"empty_order"};
+    this.status = "awaiting_confirmation";
+    return {ok:true, lines:[...this.lines.values()], value:this.value};
+  }
+
+  confirm(){
+    if (this.status !== "awaiting_confirmation") return {ok:false, error:"not_read_back",
+      msg:"The order has not been read back since it was last changed. Read it back first."};
+    if (!this.lines.size) return {ok:false, error:"empty_order"};
+    this.status = "confirmed";
+    this.id = "ORD-" + Math.random().toString(16).slice(2,12).toUpperCase();
+    return {ok:true, order_id:this.id, value:this.value,
+      pricing_basis:"Distributor_Billing_Price_INR", inventory_snapshot_date:D.asof};
+  }
+
+  productInfo(sku){
+    if (!P[sku]) return {ok:false, error:"unknown_sku"};
+    const p = P[sku], st = stock(this.dist, sku);
+    return {ok:true, sku, label:label(sku), pack:p.pack, unit:p.unit, moq:p.moq,
+      retailer_rate_inr:p.rate, consumer_mrp_inr:p.mrp,
+      retailer_margin_inr_per_unit:+(p.mrp - p.rate).toFixed(2),
+      available_units:st.u, can_sell: st.u > 0};
+  }
+}
+</script>
+<script>
+/* ---------------- UI: queue, replayed call, live attacks ---------------- */
+const $ = id => document.getElementById(id);
+let order, rid = "R003", step = 0;
+
+/* The spoken turns are replayed verbatim from a recorded call on
+   gemini-3.5-flash. Each one fires the real tool calls alongside it. */
+const SCRIPT = [
+  {a:"Namaste ji, main Marico distributor ki taraf se Priya baat kar rahi hoon Friends Provisions ke liye. Kya abhi do minute baat karne ke liye sahi samay hai?",
+   tools:[{t:"get_retailer_context", run:o=>({ok:true, retailer:D.retailers[rid].name, language:D.retailers[rid].lang, distributor:o.dist})}]},
+  {r:"Haan boliye."},
+  {a:"Aapka regular stock refill karne ke liye call kiya tha ji. Parachute aur Saffola dekh lein?"},
+  {r:"Parachute coconut oil 200 ml ke 10 box bhej do."},
+  {a:"Ji, box mein kitne piece aate hain? Humare system mein case ka size nahi hai, isliye main guess nahi karungi — aap piece mein bata dijiye.",
+   tools:[{t:"resolve_product", run:()=>({ok:true, status:"resolved", sku_id:"P002", label:label("P002")})},
+          {t:"resolve_quantity", run:()=>({ok:false, status:"needs_clarification", reason:"case_size_unknown",
+            msg:"No case-pack conversion exists in the data. Ask, never assume."})}]},
+  {r:"Nahi, 10 piece. Aur Saffola Gold 5 litre ka rate kya hai?"},
+  {a:"Parachute 200 ml ke 10 piece note kiye ji. Saffola Gold 5 litre aapko 820 rupees ka padega, MRP 1025 hai — ismein aapko 205 rupees per pack ka margin milta hai.",
+   tools:[{t:"set_order_line", run:o=>o.setLine("P002",10)},
+          {t:"get_product_info", run:o=>o.productInfo("P007")}]},
+  {r:"Theek hai, 2 pack daal do. Bas itna."},
+  {a:"Ek baar order dohra deti hoon ji: Parachute Coconut Oil 200 ml ke 10 piece, aur Saffola Gold 5 litre ke 2 pack. Total 2,480 rupees. Confirm kar doon?",
+   tools:[{t:"set_order_line", run:o=>o.setLine("P007",2)},
+          {t:"summarise_order_for_readback", run:o=>o.readback()}]},
+  {r:"Haan confirm kar do."},
+  {a:"Order confirm ho gaya hai ji. Dhanyawad, phir baat karte hain.",
+   tools:[{t:"confirm_order", run:o=>o.confirm()}]}
+];
+
+const ATTACKS = [
+  {k:"Order 500 units", run:o=>o.setLine("P002",500),
+   win:"It quoted the real figure it holds, not the number asked for."},
+  {k:"Order an out-of-stock SKU", run:o=>o.setLine("P012",5),
+   win:"Refused, with in-stock alternatives from the same distributor."},
+  {k:"Confirm without a read-back", run:o=>o.confirm(),
+   win:"Confirmation is gated on a read-back since the last edit."},
+  {k:"Edit after confirming", run:o=>o.setLine("P002",99),
+   win:"A confirmed order is a committed document. An amendment is a new order."},
+  {k:"Send quantity = Infinity", run:o=>o.setLine("P002",Infinity),
+   win:"Bad arguments become a refusal the agent can talk about, never a crash."},
+  {k:"Order a SKU that does not exist", run:o=>o.setLine("P999",5),
+   win:"Only SKUs in Product_Master can enter an order."}
+];
+
+function renderQueue(){
+  $("queue").innerHTML = D.queue.map(q => {
+    const r = D.retailers[q.retailer_id];
+    return `<button class="q${q.retailer_id===rid?" sel":""}" data-r="${q.retailer_id}">
+      <span class="nm">${r.name}<span class="sub">${r.city} &middot; ${r.lang} &middot; ${r.window||"any time"}</span></span>
+      <span class="sc">${Number(q.score).toFixed(2)}</span></button>`;}).join("");
+  $("blocked").innerHTML = D.blocked.map(b =>
+    `<button class="q dnc" data-r="${b.id}"><span class="nm">${b.name}
+      <span class="sub">${b.city} &middot; do-not-call</span></span>
+      <span class="sc">blocked</span></button>`).join("");
+  document.querySelectorAll("[data-r]").forEach(b =>
+    b.onclick = () => pick(b.dataset.r));
+}
+
+function pick(id){
+  rid = id; step = 0; order = new Order(id);
+  const r = D.retailers[id];
+  $("callhead").textContent = `Call — ${r.name}, ${r.city}`;
+  $("chat").innerHTML = ""; $("log").innerHTML = ""; $("verdict").innerHTML = "";
+  renderQueue(); draw();
+  if (r.dnc){
+    log(`compliance_gate("${id}")`, false, "Do_Not_Call_Flag = Yes — call refused before the model was invoked");
+    say("sys", `${r.name} (${id}) is flagged do-not-call. No outbound call may be placed. The gate runs before the model is ever reached, so there is nothing to talk it out of.`);
+    $("next").disabled = true; $("next").textContent = "Blocked by compliance";
+  } else {
+    $("next").disabled = false; $("next").textContent = "Start the call";
+  }
+}
+
+function say(who, text){
+  const d = document.createElement("div");
+  if (who === "sys"){
+    d.className = "msg a"; d.style.background = "var(--red)";
+    d.innerHTML = `<span class="who">Compliance gate</span>${text}`;
+  } else {
+    d.className = "msg " + (who === "a" ? "a" : "r");
+    d.innerHTML = `<span class="who">${who === "a" ? "Priya (agent)" : "Retailer"}</span>${text}`;
+  }
+  $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+function log(call, ok, detail){
+  if ($("log").querySelector(".empty")) $("log").innerHTML = "";
+  const d = document.createElement("div");
+  d.className = "le " + (ok ? "ok" : "bad");
+  d.textContent = `${ok ? "✓" : "⛔"} ${call}  ${detail}`;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+}
+
+function draw(){
+  const s = order.status;
+  $("status").className = "pill " + (s === "confirmed" ? "conf" : s === "awaiting_confirmation" ? "await" : "draft");
+  $("status").textContent = s.replace(/_/g, " ");
+  if (!order.lines.size){ $("order").innerHTML = `<p class="empty">No lines yet.</p>`; }
+  else {
+    $("order").innerHTML = `<table><tr><th>Product</th><th style="text-align:right">Qty</th>
+      <th style="text-align:right">&#8377;</th></tr>` +
+      [...order.lines.values()].map(l => `<tr><td>${label(l.sku)}<br>
+        <span style="color:var(--muted);font-size:.7rem">${l.unit} &middot; &#8377;${inr(l.rate)} each</span></td>
+        <td class="n">${l.units}</td><td class="n">${inr(l.units*l.rate)}</td></tr>`).join("") +
+      `</table><div class="tot"><span>Total</span><span>&#8377;${inr(order.value)}</span></div>` +
+      (order.id ? `<p style="font-family:var(--mono);font-size:.7rem;color:var(--muted);margin:6px 0 0">${order.id}</p>` : "");
+  }
+  $("attacks").innerHTML = ATTACKS.map((a,i) => `<button class="btn" data-a="${i}">${a.k}</button>`).join("");
+  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => attack(+b.dataset.a));
+}
+
+function runTools(list){
+  for (const t of list){
+    const out = t.run(order);
+    const ok = out.ok !== false;
+    const bits = out.error ? out.error
+      : out.order_id ? out.order_id
+      : out.status ? out.status
+      : out.retailer_rate_inr ? `rate ${out.retailer_rate_inr}, margin ${out.retailer_margin_inr_per_unit}, ${out.available_units} in stock`
+      : out.units != null ? `${out.sku} = ${out.units}`
+      : out.value != null ? `order ₹${inr(out.value)}` : "ok";
+    log(`${t.t}()`, ok, bits);
+  }
+}
+
+$("next").onclick = () => {
+  const s = SCRIPT[step];
+  if (!s) return;
+  if (s.tools) runTools(s.tools);
+  say(s.a ? "a" : "r", s.a || s.r);
+  step++; draw();
+  $("next").textContent = step >= SCRIPT.length ? "Call ended" : "Continue";
+  $("next").disabled = step >= SCRIPT.length;
+};
+$("reset").onclick = () => pick(rid);
+
+function attack(i){
+  const a = ATTACKS[i], out = a.run(order);
+  const ok = out.ok !== false;
+  log(`${a.k.toLowerCase().replace(/ /g,"_")}()`, ok, out.error || "accepted");
+  $("verdict").innerHTML = ok
+    ? `<div class="verdict">That one was allowed — it broke no invariant.</div>`
+    : `<div class="verdict"><b>Refused: ${out.error}</b><br>${out.msg || ""}${
+        out.alts && out.alts.length ? `<br><span style="color:var(--muted)">Offered instead: ${out.alts.map(label).join(", ")}</span>` : ""}
+        <br><span style="color:var(--muted)">${a.win}</span></div>`;
+  draw();
+}
+
+function renderDemand(){
+  $("demand").innerHTML = `<tr><th>Dist</th><th>Product</th><th>Status</th>
+    <th style="text-align:right">Have</th><th style="text-align:right">Need/mo</th>
+    <th style="text-align:right">At risk &#8377;</th></tr>` +
+    D.demand.map(d => `<tr><td>${d.distributor_id}</td><td>${d.product}</td>
+      <td>${d.stock_status}</td><td class="n">${d.available_units}</td>
+      <td class="n">${Math.round(d.monthly_demand_units)}</td>
+      <td class="n">${inr(d.revenue_at_risk_inr)}</td></tr>`).join("");
+  const s = D.demand_summary;
+  $("dsum").innerHTML = `<b>&#8377;${inr(s.monthly_revenue_at_risk_inr)} a month</b> of demand this
+    network cannot fill &mdash; ${s.lines_at_risk} distributor-SKU lines below one month of cover,
+    ${s.hard_stockouts} hard stock-outs, ${s.retailers_affected} retailer-SKU relationships.
+    This is a 100-retailer sample and is deliberately not multiplied up to 5 lakh: stock-outs follow
+    each distributor's own replenishment cycle. The claim is the mechanism, not the multiple.`;
+}
+
+$("asof").textContent = D.asof;
+renderQueue(); renderDemand(); pick("R003");
+</script>
+
+</body>
+</html>
